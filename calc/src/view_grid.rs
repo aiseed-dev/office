@@ -188,7 +188,10 @@ impl Calc {
                         continue;
                     }
                     let Some(cl) = self.shown_cell(p) else { continue };
-                    let Value::Text(t) = &cl.value else { continue };
+                    if !matches!(cl.value, Value::Text(_)) {
+                        continue;
+                    }
+                    let t = &book::format_value(&cl.value, cl.fmt.number_format.as_deref(), self.book.date1904);
                     if t.is_empty() {
                         continue;
                     }
@@ -374,6 +377,7 @@ impl Calc {
             .map(|r| (r.clone(), r.aux(self.sheet())))
             .collect();
         let (spill_from, spill_texts) = self.view_spill(&vis_cols, window);
+        let sparklines = self.book.sparklines(self.active);
         // ---- 格子 ----
         let mut grid = div().flex().flex_col();
         // 列見出し
@@ -570,13 +574,17 @@ impl Calc {
                 // **当てはめは typeset::look の1本**(紙も同じ関数を通る)。
                 // ここは決まった答えを GPUI の形に写すだけ
                 let ck = typeset::look::resolve_cond(&cond_prep, p, &v);
-                if let Some(f) = &ck.fill {
-                    base = hex(f);
+                if let Some(c) = &ck.fill {
+                    base = hex(c);
                 }
                 if found.contains(&(r, c)) {
                     base = rgb(0xFFEE80).into();
                 }
-                let cond_color: Option<gpui::Rgba> = ck.color.as_deref().map(hex);
+                if ck.fill.is_some() {
+                    f.fill_grad = None;
+                }
+                let of_number = book::format_color(&v, f.number_format.as_deref());
+                let cond_color: Option<gpui::Rgba> = of_number.or(ck.color.as_deref()).map(hex);
                 let cond_bar: Option<(f32, gpui::Rgba)> =
                     ck.bar.as_ref().map(|(t, c)| (*t as f32, hex(c)));
                 let cond_icon: Option<(&'static str, gpui::Rgba)> =
@@ -663,6 +671,13 @@ impl Calc {
                                 gpui::linear_color_stop(if bar_solid { bc } else { white }, 1.0),
                             )),
                     );
+                }
+                // The sparkline of an Excel file, under the text. In a merged area it is drawn with
+                // the area (`view_merge_overlays`)
+                if let Some(s) = sparklines.iter().find(|s| s.at == p) {
+                    if !self.sheet().merges.iter().any(|(a, _)| *a == p) {
+                        d = d.relative().child(self.sparkline(s, self.col_px(c), rh));
+                    }
                 }
                 // 範囲は下地に緑を**混ぜて**見せる(塗りは透けて残る)。
                 // 色を抜くのは**起点のセル**(最初に選んだ方)— ドラッグで

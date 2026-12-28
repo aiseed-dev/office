@@ -49,6 +49,8 @@ pub mod theme;
 pub mod cellstyle;
 pub mod table_style;
 pub mod tablemake;
+
+pub mod sparkline;
 /// The points of free forms
 pub mod freeform;
 /// Arrow heads and the other ends of lines
@@ -104,7 +106,7 @@ mod validate;
 
 pub use preset_spec::{shaded, spec_adj, spec_adj_values, spec_has, spec_names, spec_polys, spec_text_ins, Poly};
 
-pub use fmt::{date_time_parts, shift_decimals, format_value, format_value_plain, hyoujun_no_kouho, NUMBER_LOCALE_TAG};
+pub use fmt::{date_time_parts, format_color, shift_decimals, format_value, format_value_plain, hyoujun_no_kouho, NUMBER_LOCALE_TAG};
 pub use refs::{
     formula_from_r1c1, formula_to_r1c1, map_refs, offset_refs, offset_refs_local, rename_refs_in,
     move_refs_in, rename_sheet_refs, retarget_refs, shift_refs, MapRef, MoveSpec,

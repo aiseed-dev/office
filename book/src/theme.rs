@@ -9,6 +9,18 @@
 //! 0=背景1 1=文字1 2=背景2 3=文字2 4〜9=アクセント1〜6 10=リンク 11=既読リンク。
 //! (theme1.xml の中の並びは dk1,lt1,dk2,lt2,… なので読むときに入れ替える)
 
+/// The colours of `indexed` (ECMA-376 18.8.27), for workbooks without a palette of their own
+pub const INDEXED: [&str; 64] = [
+    "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
+    "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
+    "800000", "008000", "000080", "808000", "800080", "008080", "C0C0C0", "808080",
+    "9999FF", "993366", "FFFFCC", "CCFFFF", "660066", "FF8080", "0066CC", "CCCCFF",
+    "000080", "FF00FF", "FFFF00", "00FFFF", "800080", "800000", "008080", "0000FF",
+    "00CCFF", "CCFFFF", "CCFFCC", "FFFF99", "99CCFF", "FF99CC", "CC99FF", "FFCC99",
+    "3366FF", "33CCCC", "99CC00", "FFCC00", "FF9900", "FF6600", "666699", "969696",
+    "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333",
+];
+
 /// **The default (Office) colours**, for a book without a theme part: the
 /// theme Excel 16.0.20430 writes into a new workbook (its 2023 theme, read
 /// from one it saved on 2026-10-13), which it also takes for a workbook

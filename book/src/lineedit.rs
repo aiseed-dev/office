@@ -481,6 +481,13 @@ pub(crate) fn rewrite_sheet_formulas(s: &mut Sheet, go: &dyn Fn(&str) -> Option<
             _ => {}
         }
     }
+    // The cells the sparklines of an Excel file show (`xm:f`)
+    for x in s.ext_raw.iter_mut().filter(|x| x.contains("sparklineGroup")) {
+        let mut g = |t: &str| Some(escape_xml(&go(&unescape_xml(t)).unwrap_or_else(|| unescape_xml(t))));
+        if let Some(n) = map_tag(x, "xm:f", &mut g) {
+            *x = n;
+        }
+    }
     for v in s.validations.iter_mut() {
         if let Some(nf) = go(&v.formula) {
             v.formula = nf;
@@ -559,6 +566,7 @@ impl Book {
                     .collect();
                 // The rules the model does not hold are kept as the file wrote them, and move
                 // as the others do (the range of the rule, and the formulas in it)
+                s.ext_raw = std::mem::take(&mut s.ext_raw).into_iter().filter_map(|x| move_sparklines(x, ranges)).collect();
                 let (fr, ff) = (&ranges, &go);
                 s.cond_raw = std::mem::take(&mut s.cond_raw).into_iter().filter_map(|x| rewrite_raw_rule(&x, fr, ff)).collect();
                 s.cond_x14_raw = std::mem::take(&mut s.cond_x14_raw)
@@ -765,6 +773,25 @@ fn map_sqref(t: &str, ranges: &dyn Fn(Pos, Pos) -> Vec<(Pos, Pos)>) -> Option<St
         }
     }
     Some(out.join(" "))
+}
+
+/// An extension of the sheet with the places of its sparklines (`xm:sqref`) after the edit. The
+/// ones whose cell is deleted go, with their group when it has no other, and `None` says that
+/// nothing is left of the extension
+fn move_sparklines(xml: String, ranges: &dyn Fn(Pos, Pos) -> Vec<(Pos, Pos)>) -> Option<String> {
+    if !xml.contains("sparklineGroup") {
+        return Some(xml);
+    }
+    let mut x = map_tag(&xml, "xm:sqref", &mut |t| map_sqref(t, ranges))?;
+    for (tag, empty) in [("x14:sparkline", "<xm:sqref></xm:sqref>"), ("x14:sparklineGroup", "<x14:sparklines></x14:sparklines>")] {
+        while let Some(i) = x.find(empty) {
+            let close = format!("</{tag}>");
+            let from = [format!("<{tag}>"), format!("<{tag} ")].iter().filter_map(|o| x[..i].rfind(o.as_str())).max()?;
+            let to = i + x[i..].find(&close)? + close.len();
+            x.replace_range(from..to, "");
+        }
+    }
+    x.contains("<x14:sparkline>").then_some(x)
 }
 
 /// A rule kept as the file wrote it (a `conditionalFormatting` or `x14:conditionalFormatting`

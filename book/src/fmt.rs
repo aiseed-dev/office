@@ -3,6 +3,9 @@
 
 use super::types::*;
 
+mod number;
+pub use number::format_color;
+
 /// 表示形式を当てて、画面に出す文字列にする。
 ///
 /// **付けた書式が画面に出ないなら、それは飾りでしかない。**
@@ -149,142 +152,17 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
             _ => v.display(),
         };
     }
+    if let (Value::Text(t), Some(code)) = (v, code) {
+        return number::text(t, code).unwrap_or_else(|| v.display());
+    }
     let Value::Number(n) = v else { return v.display() };
     let Some(code) = code else { return v.display() };
-    // 角かっこを先に読み分ける。**残すと画面にそのまま出る**
-    let (stripped, bracket_sym, elapsed, lcid, _) = take_brackets(code);
-    let code: &str = &stripped;
-
-    // テキスト形式(@)は素のまま(新しく打つ分を文字として扱うのは Excel の話。
-    // 表示は変えない)
-    if code.trim() == "@" {
+    // Text (`@`) shows the number as it is; so does `General` written as a custom code
+    // (LibreOffice writes it for its default style)
+    if matches!(code.trim(), "" | "@") || code.trim().eq_ignore_ascii_case("general") {
         return v.display();
     }
-    // `General` written as a custom code (LibreOffice writes `<numFmt numFmtId="164"
-    // formatCode="General"/>` for its default style) is the General format (18.8.30), not text
-    // to put around the digits
-    if code.trim().eq_ignore_ascii_case("general") {
-        return v.display();
-    }
-
-    // 指数(0.00E+00 の形)。仮数の小数桁は書式の `.00` から数える
-    let bare_code = structural(code);
-    if let Some(epos) = bare_code.to_uppercase().find("E+") {
-        let dec = bare_code[..epos]
-            .rsplit_once('.')
-            .map(|(_, d)| d.chars().take_while(|c| *c == '0' || *c == '#').count())
-            .unwrap_or(0);
-        if *n == 0.0 {
-            return format!("{:.*}E+00", dec, 0.0);
-        }
-        let mut e = juu_no_shisuu(n.abs());
-        let mut m = crate::round15::fixed(n / 10f64.powi(e), dec);
-        // 9.99 with one digit is 1.0E+01, not 10.0E+00
-        if m.trim_start_matches('-').starts_with("10") {
-            e += 1;
-            m = crate::round15::fixed(n / 10f64.powi(e), dec);
-        }
-        let sign = if e < 0 { '-' } else { '+' };
-        return format!("{m}E{sign}{:02}", e.abs());
-    }
-
-    // 日付・時刻の書式なら、通し番号を暦に直して描く
-    if let Some(s) = format_date(*n, code, elapsed, lcid, ep) {
-        return s;
-    }
-
-    // Only a `%`, `,` or `.` that is not quoted or escaped is a format symbol; `0\%` and
-    // `0"%"` show a literal percent sign and do not scale (ECMA-376 18.8.31)
-    let percent = bare_code.contains('%');
-    let n = if percent { n * 100.0 } else { *n };
-    let comma = bare_code.contains(',');
-    // 小数点以下の桁数は書式の `.000` から数える
-    let dec = bare_code
-        .rsplit_once('.')
-        .map(|(_, d)| d.chars().take_while(|c| *c == '0' || *c == '#').count())
-        .unwrap_or(0);
-
-    let s = crate::round15::fixed(n.abs(), dec);
-    let (int, frac) = match s.split_once('.') {
-        Some((i, f)) => (i.to_string(), format!(".{f}")),
-        None => (s, String::new()),
-    };
-    // **整数側の `0` の数だけ頭を 0 で詰める。** `0000` で 1 → `0001`。
-    // 品番・会員番号・郵便番号の定番の書式で、**入れていなかった**
-    // (`#,##0.00` や `¥#,##0` は効いていたので気づきにくかった)。
-    // 2026-08-15、種苗の会の注文書の見本を実機で見て見つけた —
-    // 番号の欄が 0001 でなく 1 で並んでいた。詰めるのは**桁区切りの前**
-    // (Excel も `00,000` で 1234 → `01,234`)
-    let int = {
-        let sect0 = bare_code.split(';').next().unwrap_or(&bare_code);
-        let intpat = sect0.split_once('.').map(|(i, _)| i).unwrap_or(sect0);
-        let zeros = intpat.chars().filter(|c| *c == '0').count();
-        if int.len() < zeros {
-            format!("{int:0>zeros$}")
-        } else {
-            int
-        }
-    };
-    let int = if comma { group(&int) } else { int };
-
-    // **書式は `正;負;ゼロ;文字` の区画に分かれます**(2026-08-31)。
-    // 負の区画があればそちらを使います。役所の表は「△ 5,148」と書き、
-    // 前は区画を見ずに `-5,148` と出していました(国税庁の酒税の表)
-    let sects: Vec<&str> = code.split(';').collect();
-    let hu_sect = (n < 0.0).then(|| sects.get(1).copied()).flatten();
-    // The third section is for zero (ECMA-376 18.8.31). A section that is
-    // empty shows nothing: `#,##0;-#,##0;;` hides a zero, and `;;;` hides
-    // every number. With two sections zero takes the first
-    let zero_sect = (n == 0.0 && sects.len() >= 3).then(|| sects[2]);
-    let sect = hu_sect
-        .or(zero_sect)
-        .unwrap_or_else(|| sects.first().copied().unwrap_or(code));
-    if sects.len() >= 2 {
-        if sect.trim().eq_ignore_ascii_case("general") {
-            return v.display();
-        }
-        // An empty section hides the number; one with no digit places is
-        // text only (`"-"` for a zero)
-        if sect.trim().is_empty() {
-            return String::new();
-        }
-        if core_range(sect).is_none() {
-            return affix(sect);
-        }
-    }
-    // A zero section with no `0` place shows no digit: each `?` is a blank
-    // (`_ "¥"* "-"??_` of the accounting format is "¥ -", not "¥-0.00")
-    if zero_sect.is_some() && !structural(sect).contains('0') {
-        let (head, mid, tail) = match core_range(sect) {
-            Some((a, b)) => (&sect[..a], &sect[a..b], &sect[b..]),
-            _ => (sect, "", ""),
-        };
-        let blanks = structural(mid).chars().filter(|c| *c == '?').count();
-        return format!("{}{}{}{}", bracket_sym, affix(head), " ".repeat(blanks), affix(tail));
-    }
-    if let Some(f) = format_fraction(n, sect, hu_sect.is_none()) {
-        return f;
-    }
-    let mut out = String::new();
-    // 負の区画が無ければ、こちらで `-` を付けます。区画があるときは、
-    // その区画の字(`△ ` や `(`)が符号の役をします
-    if n < 0.0 && hu_sect.is_none() {
-        out.push('-');
-    }
-    // 記号は数の**前にも後ろにも**付く。`"¥"#,##0` と `#,##0.00 "€"` は
-    // どちらも実際の綴りで、**前しか読まないと独・仏・西・伊・葡・露・越の
-    // 記号が落ちる**(14言語のうち7つがこの並び。2026-08-10 に踏んだ)。
-    // 数の芯(# 0 ?)の前と後ろを、それぞれ字として出す
-    let (head, tail) = match core_range(sect) {
-        Some((a, b)) => (&sect[..a], &sect[b..]),
-        _ => (sect, ""),
-    };
-    out.push_str(&bracket_sym);
-    out.push_str(&affix(head));
-    out.push_str(&int);
-    out.push_str(&frac);
-    out.push_str(&affix(tail));
-    out
+    number::number(*n, code, ep)
 }
 
 /// A fraction format (`# ?/?`, `?/??`, `# ?/8`) as Excel shows it, or None
@@ -402,33 +280,6 @@ pub(super) fn structural(s: &str) -> String {
         }
     }
     out
-}
-
-/// The byte range from the first to the end of the last digit place (`#`, `0`, `?`) of a
-/// section, not counting a quoted or escaped one
-fn core_range(sect: &str) -> Option<(usize, usize)> {
-    let (mut first, mut last) = (None, 0);
-    let mut it = sect.char_indices();
-    while let Some((i, c)) = it.next() {
-        match c {
-            '"' => {
-                for (_, q) in it.by_ref() {
-                    if q == '"' {
-                        break;
-                    }
-                }
-            }
-            '\\' | '_' | '*' => {
-                it.next();
-            }
-            '#' | '0' | '?' => {
-                first.get_or_insert(i);
-                last = i + 1;
-            }
-            _ => {}
-        }
-    }
-    first.map(|a| (a, last))
 }
 
 /// 数の前後に付く字を出す。引用と `\` の逃げを読み、`_x`(x の幅だけ空ける)と
@@ -717,19 +568,6 @@ fn half_day(c: char, rest: &std::iter::Peekable<std::str::Chars>) -> Option<(Opt
         return Some((None, 4));
     }
     is("/p").then(|| (Some((c, next[1])), 2))
-}
-
-/// 3桁ごとに区切る。
-pub(super) fn group(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut o = String::new();
-    for (i, c) in b.iter().enumerate() {
-        if i > 0 && (b.len() - i).is_multiple_of(3) {
-            o.push(',');
-        }
-        o.push(*c as char);
-    }
-    o
 }
 
 /// **書式の無いセル(標準)の数の書き方。**

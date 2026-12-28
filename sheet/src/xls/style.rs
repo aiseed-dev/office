@@ -8,19 +8,6 @@ use super::rec::{Rec, R};
 use book::{BStyle, Borders, CellFormat, Edge, HAlign, VAlign};
 use std::collections::HashMap;
 
-/// The default palette: Icv 0x00..0x3F (2.5.161). Entries 8 to 63 can be
-/// replaced by a Palette record.
-const PALETTE: [&str; 64] = [
-    "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
-    "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
-    "800000", "008000", "000080", "808000", "800080", "008080", "C0C0C0", "808080",
-    "9999FF", "993366", "FFFFCC", "CCFFFF", "660066", "FF8080", "0066CC", "CCCCFF",
-    "000080", "FF00FF", "FFFF00", "00FFFF", "800080", "800000", "008080", "0000FF",
-    "00CCFF", "CCFFFF", "CCFFCC", "FFFF99", "99CCFF", "FF99CC", "CC99FF", "FFCC99",
-    "3366FF", "33CCCC", "99CC00", "FFCC00", "FF9900", "FF6600", "666699", "969696",
-    "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333",
-];
-
 #[derive(Debug, Clone, Default)]
 pub struct Font {
     pub name: String,
@@ -71,7 +58,8 @@ pub struct Styles {
 
 impl Styles {
     pub fn new() -> Styles {
-        Styles { palette: PALETTE.iter().map(|s| s.to_string()).collect(), ..Default::default() }
+        // Icv 0x00..0x3F (2.5.161). A Palette record can replace entries 8 to 63
+        Styles { palette: book::theme::INDEXED.iter().map(|s| s.to_string()).collect(), ..Default::default() }
     }
 
     /// Font record (2.4.122): height in twips, flags, color, weight, escapement,

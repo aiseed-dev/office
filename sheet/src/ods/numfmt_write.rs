@@ -1563,6 +1563,9 @@ mod tests {
         r"[$-F800]dddd\,\ mmmm\ dd\,\ yyyy",
         // one era letter, one `AM/PM` spelling, one `q`, `y`, `yyy`, `mmmmm`
         "ge.m.d",
+        // `_;` is the width of a semicolon (ECMA-376 18.8.31), so this is one section with a
+        // sign among its digits
+        r"#,##0_;\-#,##0",
         "h:mm A/P",
         "mmmmm",
         "q",

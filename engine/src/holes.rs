@@ -146,7 +146,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("row_xf", Watch::Skip("xlsx の行の書式の番号。原本の据え置きに使う物")),
     ("view_extra", Watch::Skip("xlsx の表示のオプションの原文。xlsx の保存だけが使う")),
     ("phonetic_pr", Watch::Skip("xlsx のふりがなの設定の原文。xlsx の保存だけが使う")),
-    ("ext_raw", Watch::Skip("xlsx の拡張(スパークラインなど)の原文。xlsx の保存だけが使う")),
+    ("ext_raw", Watch::Skip("the extensions of an xlsx sheet as the file wrote them (sparklines); drawn and saved from the text")),
     ("table_keep", Watch::Skip("xlsx のテーブルの、読めなかった設定の原文。xlsx の保存だけが使う")),
 ];
 

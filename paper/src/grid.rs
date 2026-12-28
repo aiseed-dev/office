@@ -230,6 +230,8 @@ pub struct PrintSetup {
     pub theme: Vec<String>,
     /// The cell styles (`Book::cell_style_list`), to tell what a cell in a table has from its style
     pub cell_styles: Vec<(String, book::CellFormat)>,
+    /// The sparklines of an Excel file (`Book::sparklines`)
+    pub sparklines: Vec<book::sparkline::Sparkline>,
     /// The name of the workbook's default font (empty: it names none), for
     /// what Excel would set a cell without a font in
     pub default_font: String,
@@ -1872,7 +1874,10 @@ fn overflow_cols(
     let default_pt = if setup.default_pt > 0.0 { setup.default_pt } else { book::DEFAULT_CELL_PT };
     let mut end = cols;
     for (p, cell) in &grid.cells {
-        let Value::Text(t) = &cell.value else { continue };
+        if !matches!(cell.value, Value::Text(_)) {
+            continue;
+        }
+        let t = format_value(&cell.value, cell.fmt.number_format.as_deref(), setup.date1904);
         if p.row >= rows || p.col >= cols || cell.fmt.wrap || matches!(cell.fmt.align, HAlign::Justify | HAlign::Distribute) || t.is_empty() || t.contains('\n') {
             continue;
         }
@@ -3369,6 +3374,21 @@ mod tests {
         assert_eq!(texts(&s), "7");
     }
 
+    /// The colour a number format names is stronger than that of the cell (ECMA-376 18.8.31)
+    #[test]
+    fn a_number_is_printed_in_the_colour_of_its_format() {
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
+        let mut s = Grid { name: "colours".into(), ..Default::default() };
+        let fmt = CellFormat { number_format: Some("0;[赤]0".into()), color: Some("0000FF".into()), ..Default::default() };
+        for (r, v) in [7.0, -7.0].into_iter().enumerate() {
+            s.set(Pos::new(r as u32, 0), Cell { formula: None, value: Value::Number(v), fmt: fmt.clone() });
+        }
+        let (leaves, _) = sheet_leaves_font(&s, &data, Paper::default(), &PrintSetup::default());
+        let colours: Vec<_> = leaves[0].pieces.iter().filter(|p| p.text == "7").map(|p| p.color.as_deref()).collect();
+        assert_eq!(colours, [Some("0000FF"), Some("FF0000")]);
+    }
+
     /// An icon set prints its icons: one polygon group per cell, in the colour of its level,
     /// inside the cell; with showValue="0" the number is not printed but the icon is.
     #[test]
@@ -3533,7 +3553,7 @@ mod tests {
             areas: vec![(Pos::new(0, 0), Pos::new(2, 0))],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(), cell_styles: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(),
             default_font: String::new(),
             as_libreoffice: false,
         });
@@ -3545,7 +3565,7 @@ mod tests {
             ],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(), cell_styles: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(),
             default_font: String::new(),
             as_libreoffice: false,
         });
@@ -3684,7 +3704,7 @@ mod print_setup_tests {
             areas: vec![(Pos::new(0, 0), Pos::new(4, 0))],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(), cell_styles: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(),
             default_font: String::new(),
             as_libreoffice: false,
         };
@@ -3700,11 +3720,11 @@ mod print_setup_tests {
         let s = long_sheet();
         let mut narrow = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(),
-            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 10.0, 10.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), default_font: String::new(), as_libreoffice: false },
+            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 10.0, 10.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), default_font: String::new(), as_libreoffice: false },
             &mut narrow).unwrap();
         let mut wide = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(),
-            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 100.0, 100.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), default_font: String::new(), as_libreoffice: false },
+            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 100.0, 100.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), default_font: String::new(), as_libreoffice: false },
             &mut wide).unwrap();
         assert!(pages(&wide) > pages(&narrow), "余白が紙の枚数に効いていない");
     }

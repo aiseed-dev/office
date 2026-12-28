@@ -332,11 +332,30 @@ impl Calc {
         }
     }
 
+    /// The picture of a sparkline for a cell of `w` by `h` pixels
+    pub(crate) fn sparkline(&self, s: &book::sparkline::Sparkline, w: f32, h: f32) -> gpui::Img {
+        use std::hash::{Hash, Hasher};
+        // Pixels for a point of the cell at full size
+        let k = self.zoom * 96.0 / 72.0;
+        let svg = s.svg(w / k, h / k, k);
+        let mut key = std::collections::hash_map::DefaultHasher::new();
+        ("sparkline", &svg).hash(&mut key);
+        let picture = || std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, svg.into_bytes()));
+        let src = self.img_cache.borrow_mut().entry(key.finish() as usize).or_insert_with(picture).clone();
+        gpui::img(src).absolute().left(px(0.0)).top(px(0.0)).w(px(w)).h(px(h))
+    }
+
     /// The merged cells, drawn over the grid
     pub(crate) fn view_merge_overlays(&self, chrome: ui::theme::Chrome, window: &Window) -> Vec<gpui::AnyElement> {
         {
             let mut out = Vec::new();
             let merges = self.sheet().merges.clone();
+            let on_merge = |r: &&book::CondRule| {
+                let (from, to) = r.range;
+                merges.iter().any(|(a, _)| (from.row..=to.row).contains(&a.row) && (from.col..=to.col).contains(&a.col))
+            };
+            let cond: Vec<_> = self.sheet().cond.iter().filter(on_merge).map(|r| (r.clone(), r.aux(self.sheet()))).collect();
+            let sparklines = self.book.sparklines(self.active);
             for (a, b) in merges {
                 let rect = self.range_px(a, b);
                 if std::env::var_os("JO_MERGE_LOG").is_some() {
@@ -349,7 +368,12 @@ impl Calc {
                 book::table_style::dress(self.sheet(), &self.book.theme, &|n| self.book.cell_style(n), a, &mut f);
                 let v = cell.map(|x| x.value.clone()).unwrap_or(Value::Empty);
                 let mut shown = book::format_value(&v, f.number_format.as_deref(), self.book.date1904);
-                if self.sheet().hides_zero(&v) {
+                let ck = typeset::look::resolve_cond(&cond, a, &v);
+                ck.dress(&mut f);
+                if let Some(c) = book::format_color(&v, f.number_format.as_deref()) {
+                    f.color = Some(c.into());
+                }
+                if self.sheet().hides_zero(&v) || ck.hide_value {
                     shown.clear();
                 }
                 // 結合の上で編集中は、打ちかけを結合の枠の中に見せる(セルと同じ)
@@ -382,6 +406,9 @@ impl Calc {
                 if let Some(pt) = pat {
                     // A pattern lies over the fill and under the text
                     d = d.child(div().absolute().inset_0().bg(pt));
+                }
+                if let Some(s) = sparklines.iter().find(|s| s.at == a) {
+                    d = d.child(self.sparkline(s, x1 - x0, y1 - y0));
                 }
                 match f.valign {
                     book::VAlign::Top => d = d.items_start(),

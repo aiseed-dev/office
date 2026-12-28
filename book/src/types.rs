@@ -221,15 +221,30 @@ impl BStyle {
     /// ECMA-376 18.18.3 ST_BorderStyle names the styles but gives no widths:
     /// at 100% Excel draws thin 1pt, medium 2pt and thick 3pt, and scales
     /// them with the page (0.62 / 1.24 / 1.86pt at 62%). A hairline is one
-    /// device dot, 0.12pt in Windows Excel's PDF, and is not scaled. The
-    /// other styles keep the screen width until they are measured.
+    /// device dot, 0.12pt in Windows Excel's PDF, and is not scaled. Dotted
+    /// and dashed lines are as wide as the solid ones (2026-12-28).
     pub fn print_pt(self, scale: f32) -> f32 {
         match self {
             BStyle::Hair => 0.12,
-            BStyle::Thin => 1.0 * scale,
-            BStyle::Medium => 2.0 * scale,
-            BStyle::Thick => 3.0 * scale,
-            other => other.px() * 0.75,
+            other => other.px() * scale,
+        }
+    }
+
+    /// **The printed dashes**: the lengths of the lines and gaps, in widths of the line; empty is a
+    /// solid line. ECMA-376 gives none. Dotted and dashed are those of the PDFs of Excel 16 (dots of
+    /// 0.36pt every 0.72pt at 36%, dashes of 1.8pt at a width of 0.6pt; 2026-12-28), the others
+    /// those of Euro-Office (`BorderProp.prototype.getDashSegments`), which gives them in points for
+    /// lines of 1 and 2pt
+    pub fn print_dashes(self) -> &'static [f32] {
+        match self {
+            BStyle::Dotted => &[1.0, 1.0],
+            BStyle::Dashed => &[3.0, 1.0],
+            BStyle::MediumDashed => &[4.5, 1.5],
+            BStyle::DashDot => &[9.0, 3.0, 3.0, 3.0],
+            BStyle::MediumDashDot | BStyle::SlantDashDot => &[4.5, 1.5, 1.5, 1.5],
+            BStyle::DashDotDot => &[9.0, 3.0, 3.0, 3.0, 3.0, 3.0],
+            BStyle::MediumDashDotDot => &[4.5, 1.5, 1.5, 1.5, 1.5, 1.5],
+            _ => &[],
         }
     }
     /// 破線系か(画面では dashed 近似で描く。点線の刻みまでは分けない)

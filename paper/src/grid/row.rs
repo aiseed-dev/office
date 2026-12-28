@@ -1,6 +1,7 @@
 //! One row of a sheet on the paper
 
 use super::*;
+use book::BStyle;
 
 /// One row of one paper, and what it is drawn with. **The columns need not follow one another**:
 /// `cols` lists the columns of this paper from the left, and a paper that repeats title columns
@@ -32,6 +33,7 @@ pub(super) struct Row<'a> {
     /// The theme colours, for the tables' styles
     pub theme: &'a [String],
     pub cell_styles: &'a [(String, book::CellFormat)],
+    pub sparklines: &'a [book::sparkline::Sparkline],
     /// The workbook's default font's name ("" when it names none)
     pub default_font: &'a str,
     /// LibreOffice's rules where they differ from Excel's
@@ -68,6 +70,33 @@ struct Slot<'a> {
 
 /// 1つの run の一部(同じ飾りの一続き)
 type Kata = (String, f32, Option<String>, f32, RunLook);
+
+/// One line of a border, from corner to corner (mm)
+fn border(ink: &mut Ink<'_>, (x1, y1, x2, y2): (f32, f32, f32, f32), style: BStyle, scale: f32, as_libreoffice: bool, c: (f32, f32, f32)) {
+    let w = style.print_pt(scale) * 25.4 / 72.0;
+    if style == BStyle::Double {
+        // Two lines with a gap of one line between them
+        let len = (x2 - x1).hypot(y2 - y1).max(1e-6);
+        let (nx, ny) = ((y1 - y2) / len * w, (x2 - x1) / len * w);
+        ink.line(x1 + nx, y1 + ny, x2 + nx, y2 + ny, w, c);
+        ink.line(x1 - nx, y1 - ny, x2 - nx, y2 - ny, w, c);
+        return;
+    }
+    let dash = if as_libreoffice {
+        let kind = match style {
+            BStyle::Dotted => 1,
+            BStyle::Dashed | BStyle::MediumDashed => 2,
+            BStyle::DashDot | BStyle::MediumDashDot | BStyle::SlantDashDot => 3,
+            BStyle::DashDotDot | BStyle::MediumDashDotDot => 4,
+            _ => 0,
+        };
+        crate::dash_pattern(typeset::ODF_DASH + kind, w).filter(|_| kind > 0)
+    } else {
+        let d = style.print_dashes();
+        (!d.is_empty()).then(|| d.iter().map(|k| k * w).collect())
+    };
+    ink.line_dash(x1, y1, x2, y2, w, c, 1.0, dash);
+}
 
 /// The faces the text of a cell is drawn in, and the heights and widths in them
 struct Faces<'a> {
@@ -324,7 +353,8 @@ impl<'a> Row<'a> {
             // ここは決まった答えを紙の形に写すだけ
             let ck = typeset::look::resolve_cond(cond_prep, p, &cell.value);
             let fill = ck.fill.clone().or_else(|| tfmt.fill.clone());
-            let colour = ck.color.clone().or_else(|| tfmt.color.clone());
+            let of_number = book::format_color(&cell.value, tfmt.number_format.as_deref()).map(String::from);
+            let colour = of_number.or_else(|| ck.color.clone()).or_else(|| tfmt.color.clone());
             // **None は「触らない」**(セル自身の書式のまま)
             let bold = ck.bold.unwrap_or(tfmt.bold);
             //
@@ -392,6 +422,7 @@ impl<'a> Row<'a> {
             slot.fill(ink);
             slot.bar(ink);
             slot.icon(ink);
+            slot.sparkline(ink);
             slot.edges(ink);
             // 値。結合に呑まれた位置は左上にだけ出る(画面と同じ)
             if grid.covered_by_merge(p) {
@@ -486,6 +517,36 @@ impl Slot<'_> {
         }
     }
 
+    /// The sparkline of an Excel file in the cell, or in the merged area it begins
+    fn sparkline(&self, ink: &mut Ink<'_>) {
+        use book::sparkline::Piece;
+        let Slot { row: Row { y_top, scale, sparklines, .. }, p, x, ghost, ma_w, ma_h, .. } = *self;
+        let Some(s) = sparklines.iter().find(|s| s.at == p && !ghost) else { return };
+        // Points of the cell at full size to mm on the paper, whose y runs up
+        let k = scale * 25.4 / 72.0;
+        let on = |(u, v): (f32, f32)| (x + u * k, y_top - v * k);
+        for piece in s.pieces(ma_w / k, ma_h / k) {
+            match piece {
+                Piece::Line { points, width, colour } => {
+                    let suji = points.iter().enumerate().map(|(i, q)| {
+                        let (x, y) = on(*q);
+                        if i == 0 { pdfw::Suji::Ugoku(x, y) } else { pdfw::Suji::Hiku(x, y) }
+                    });
+                    ink.michi(pdfw::Michi { suji: suji.collect(), stroke: hex_rgb(&colour), w_mm: width * k, a: 1.0, ..Default::default() });
+                }
+                Piece::Dot { at, radius, colour } => {
+                    let (x, y) = on(at);
+                    let ring = (0..16).map(|i| (i as f32 * std::f32::consts::TAU / 16.0).sin_cos());
+                    ink.poly_a(ring.map(|(s, c)| (x + c * radius * k, y + s * radius * k)).collect(), hex_rgb(&colour).unwrap_or_default(), 1.0);
+                }
+                Piece::Bar { at, size: (w, h), colour } => {
+                    let (x, y) = on((at.0, at.1 + h));
+                    ink.fill(x, y, w * k, h * k, hex_rgb(&colour).unwrap_or_default());
+                }
+            }
+        }
+    }
+
     /// **An icon of an icon set**: the polygons of `typeset::look::icon_polys`, the
     /// same the screen paints, in a square as high as the cell's text at the left
     /// edge of the cell. The text keeps clear of it (`icon_mm`, used below).
@@ -503,15 +564,14 @@ impl Slot<'_> {
         }
     }
 
-    /// 罫線。引いてある辺だけ — 線種の太さと色まで写す
-    /// (破線の刻みは紙では実線に落とす。太さと色が形を保つ)
+    /// The borders of the cell, in the width, colour and dashes of their style
     ///
     /// **結合した範囲の内側には引きません**(2026-08-31 発注者)。
     /// Excel は結合を1つのセルとして扱い、外周だけを引きます。セルごとに
     /// 4辺を引いていたので、国税庁の消費税の表の「熊 本」(A63:A67 の
     /// 5行結合)を罫線が4本横切っていました
     fn edges(&self, ink: &mut Ink<'_>) {
-        let Slot { row: Row { grid, y_top, rh, scale, .. }, p, x, cw, ghost, borders, .. } = *self;
+        let Slot { row: Row { grid, y_top, rh, scale, as_libreoffice, .. }, p, x, cw, ghost, borders, .. } = *self;
         let uti = grid.merges.iter().find(|(a, b)| {
             (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col)
         });
@@ -534,10 +594,7 @@ impl Slot<'_> {
                     ),
                     None => (0.0, 0.0, 0.0),
                 };
-                // The printed width (BStyle::print_pt) in mm. A double line
-                // has no room to open into two lines, so it is one
-                // thicker line
-                ink.line(x1, y1, x2, y2, e.style.print_pt(scale) * 25.4 / 72.0, c);
+                border(ink, (x1, y1, x2, y2), e.style, scale, as_libreoffice, c);
             }
         }
     }
@@ -546,7 +603,7 @@ impl Slot<'_> {
     /// 斜めに割り、上と下に別の見出しを入れます。結合のセルでは、結合
     /// ぜんぶを1つのセルとして引きます
     fn diagonal(&self, ink: &mut Ink<'_>, b: book::Borders, uti: Option<&(book::Pos, book::Pos)>) {
-        let Slot { row: Row { grid, y_top, rh, scale, col_basis, .. }, p, x, cw, .. } = *self;
+        let Slot { row: Row { grid, y_top, rh, scale, col_basis, as_libreoffice, .. }, p, x, cw, .. } = *self;
         if b.diag.on {
             let (dx, dy) = uti
                 .map(|(a, z)| {
@@ -573,12 +630,11 @@ impl Slot<'_> {
                     ),
                     None => (0.0, 0.0, 0.0),
                 };
-                let futo = b.diag.style.print_pt(scale) * 25.4 / 72.0;
                 if b.diag_down {
-                    ink.line(x, y_top, x + dx, y_top - dy, futo, c);
+                    border(ink, (x, y_top, x + dx, y_top - dy), b.diag.style, scale, as_libreoffice, c);
                 }
                 if b.diag_up {
-                    ink.line(x, y_top - dy, x + dx, y_top, futo, c);
+                    border(ink, (x, y_top - dy, x + dx, y_top), b.diag.style, scale, as_libreoffice, c);
                 }
             }
         }

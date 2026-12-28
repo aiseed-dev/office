@@ -44,6 +44,21 @@ pub struct CondResolved {
     pub hide_value: bool,
 }
 
+impl CondResolved {
+    /// Lays the fill and the look of the text over the format of a cell
+    pub fn dress(&self, f: &mut book::CellFormat) {
+        if self.fill.is_some() {
+            (f.fill, f.fill_grad) = (self.fill.clone(), None);
+        }
+        if self.color.is_some() {
+            f.color = self.color.clone();
+        }
+        for (to, from) in [(&mut f.bold, self.bold), (&mut f.italic, self.italic), (&mut f.underline, self.underline), (&mut f.strike, self.strike)] {
+            *to = from.unwrap_or(*to);
+        }
+    }
+}
+
 const ICON_RED: &str = "C62828";
 const ICON_ORANGE: &str = "EF8A17";
 const ICON_YELLOW: &str = "E6A700";

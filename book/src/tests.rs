@@ -1097,6 +1097,8 @@ mod shape_tests {
         assert!((BStyle::Medium.print_pt(0.62) - 1.24).abs() < 1e-6);
         assert!((BStyle::Thick.print_pt(0.62) - 1.86).abs() < 1e-6);
         assert_eq!(BStyle::Hair.print_pt(0.5), 0.12);
+        assert_eq!((BStyle::Dotted.print_pt(0.5), BStyle::MediumDashed.print_pt(0.5)), (0.5, 1.0));
+        assert_eq!((BStyle::Dashed.print_dashes(), BStyle::Thin.print_dashes().len()), (&[3.0, 1.0][..], 0));
     }
 
     #[test]

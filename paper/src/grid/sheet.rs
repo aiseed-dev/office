@@ -131,6 +131,10 @@ fn printed_extent(board: &Board, grid: &Grid, setup: &PrintSetup) -> (u32, u32) 
     for im in grid.images.iter().chain(grid.images_new.iter()) {
         cover(im.at, (im.dx_px, im.dy_px), (im.width_px, im.height_px));
     }
+    for s in &setup.sparklines {
+        rows = rows.max(s.at.row + 1);
+        cols = cols.max(s.at.col + 1);
+    }
     (rows, cols)
 }
 
@@ -314,6 +318,7 @@ impl<'a> Lay<'a> {
             want_text: &look.want_text,
             theme: &self.setup.theme,
             cell_styles: &self.setup.cell_styles,
+            sparklines: &self.setup.sparklines,
             default_font: &self.setup.default_font,
             as_libreoffice: self.setup.as_libreoffice,
         };

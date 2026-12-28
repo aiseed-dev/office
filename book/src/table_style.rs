@@ -287,6 +287,17 @@ pub fn dress(s: &crate::Sheet, theme: &[String], style_of: StyleOf, p: Pos, f: &
     if p.col < b.col || wins(&look.right, beside(r, p.col.checked_add(1), |b| b.left)) {
         look.right = None;
     }
+    // Where the header or the total row meets the data, the wider of the two lines is seen
+    if let Some(t) = s.tables.iter().find(|t| t.contains(p)) {
+        let line = |r: u32, side: fn(&TableLook) -> Option<Edge>| side(&table_look(t, theme, Pos::new(r, p.col))?);
+        let wider = |a: Option<Edge>, b: Option<Edge>| a.is_some_and(|a| b.is_some_and(|b| a.style.px() > b.style.px()));
+        if t.header && p.row == t.a.row + 1 && wider(line(p.row - 1, |l| l.bottom), look.top) {
+            look.top = None;
+        }
+        if t.totals && p.row + 1 == t.b.row && wider(line(p.row + 1, |l| l.top), look.bottom) {
+            look.bottom = None;
+        }
+    }
     look.apply(f, style_of(None).unwrap_or(&normal));
     true
 }
@@ -330,6 +341,23 @@ mod tests {
         assert_eq!(first.fill.as_deref(), Some(crate::theme::resolve(&theme, 4, 0.599994).as_str()));
         assert_eq!(second.fill.as_deref(), Some(crate::theme::resolve(&theme, 4, 0.799982).as_str()));
         assert!(table_look(&t, &theme, Pos::new(7, 1)).is_none());
+    }
+
+    /// The thick line under a header is not cut by the thin one over the first row
+    #[test]
+    fn the_wider_line_is_seen_where_the_header_meets_the_data() {
+        let line = |w| [(); 6].map(|_| Some((w, None)));
+        let thin = Element { size: 1, sides: line(BStyle::Thin), ..Default::default() };
+        let thick = Element { size: 1, sides: line(BStyle::Thick), ..Default::default() };
+        let own = OwnStyle { name: "Mine".into(), elements: vec![("wholeTable".into(), thin), ("headerRow".into(), thick)] };
+        let mut s = crate::Sheet::new("a");
+        s.tables.push(TableDef { style: Some("Mine".into()), own_style: Some(std::sync::Arc::new(own)), ..medium9() });
+        let tops = [2, 3, 4].map(|r| {
+            let mut f = CellFormat::default();
+            dress(&s, &[], &|_| None, Pos::new(r, 1), &mut f);
+            (f.borders.top.on, f.borders.top.style)
+        });
+        assert_eq!(tops, [(true, BStyle::Thick), (false, BStyle::Thin), (true, BStyle::Thin)]);
     }
 
     /// Formats of a cell and direct lines of the cells beside it are stronger than the table's style;
