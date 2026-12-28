@@ -110,6 +110,8 @@ jobs:
           brew style aiseed-dev/tap || echo "::warning::brew style has remarks on the casks"
       - name: A picture of the app on the screen (to look at; it does not fail the build)
         continue-on-error: true
+        # it once hung until the job ran out of time, and the finished .dmg was not released
+        timeout-minutes: 3
         run: |
           open -a OfficePress
           sleep 25
