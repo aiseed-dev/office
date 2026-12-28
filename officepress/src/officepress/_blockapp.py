@@ -84,7 +84,7 @@ class BlockScreens:
         try:
             await self.doc.insert_at_cursor(blocks.new_block(name, who, picture, right))
         except Exception as e:  # the window reports its own failures
-            self.say("", app.t("e_prefix") + str(e))
+            self.say("", app.t("e_prefix") + app.ja(e))
             return
         self.strip.visible = False
         self.say(app.t("bl_done", name=name))

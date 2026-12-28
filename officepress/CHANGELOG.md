@@ -2,6 +2,10 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.ja.md)
 
+## Unreleased
+
+* The app shows errors, warnings and the messages of the history in Japanese. Before, some of them were in English, such as "URL is not set in the settings" on the screen before publishing. Python and the command line give the same messages as before.
+
 ## 0.1.0a2
 
 * The button ブロックを追加 of the editor puts an accordion, steps, an FAQ or a balloon into a post or a page. The pages need no script for them. The colours are those of the design of the site.

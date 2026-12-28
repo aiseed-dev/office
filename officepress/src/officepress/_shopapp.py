@@ -185,7 +185,7 @@ class ShopScreens:
             self.products = shop.list_products(self.folder)
         except app.SiteError as e:
             self.products = []
-            self.say("", t("e_prefix") + str(e))
+            self.say("", t("e_prefix") + app.ja(e))
         self.body.scroll = ft.ScrollMode.AUTO
         self.fill_products()
         self.page.update()

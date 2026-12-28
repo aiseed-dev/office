@@ -38,6 +38,7 @@ from . import _menus as menus
 from . import _sitecontent as content
 from . import _siteops as ops
 from . import site as _site
+from ._messages import ja
 
 SiteError = ops.SiteError
 
@@ -423,10 +424,10 @@ def menu_section(screen: str) -> str:
 def theme_faults(r) -> list:
     """The faults of a `DesignReport` as [(what, where)], for the screen of the preview."""
     out = [(t("fault_missing"), m) for m in r.missing] + [(t("fault_mark"), m) for m in r.unknown_marks]
-    out += [(t("fault_repeat"), m) for m in r.bad_repeats]
+    out += [(t("fault_repeat"), ja(m)) for m in r.bad_repeats]
     out += [(t("fault_link"), f"{f}: {link}") for f, link in r.broken_links]
     out += [(t("fault_net"), f"{f}: {link}") for f, link in r.external]
-    return out + [(t("fault_other"), w) for w in r.warnings]
+    return out + [(t("fault_other"), ja(w)) for w in r.warnings]
 
 
 def menu_error(items: list) -> str:
@@ -757,7 +758,7 @@ def pick_options(c) -> list:
 def explain_check(c: dict) -> str:
     """What a login test (`setup_check`) means, for the writer."""
     k = c.get("kind", "")
-    detail = (c.get("detail") or "").strip()
+    detail = ja((c.get("detail") or "").strip())
     return {
         "ok": "サーバーにつながりました。",
         "key_not_registered": "サーバーが、この PC の鍵を受け付けませんでした。サーバーの管理者に、上の公開鍵を登録してもらってください。"
@@ -774,7 +775,7 @@ def explain_check(c: dict) -> str:
 def explain_cloudflare(c: dict) -> str:
     """What `check_cloudflare` found, for the writer."""
     k = c.get("kind", "")
-    detail = (c.get("detail") or "").strip()
+    detail = ja((c.get("detail") or "").strip())
     if k == "ok":
         return "Cloudflare につながりました。" + (
             "この公開の名前は、もう使っています。公開すると、そこにある内容が、このサイトに替わります。" if c.get("exists") else "")
@@ -803,10 +804,10 @@ def explain_save(r) -> str:
     if s == "needs_name":
         return "ユーザーの名前が決まっていません。"
     if s == "refused":
-        return "サーバーが、送った変更を断りました。この PC には保存しました。" + (f" {r.error}" if r.error else "")
+        return "サーバーが、送った変更を断りました。この PC には保存しました。" + (f" {ja(r.error)}" if r.error else "")
     if s == "conflict":
         return "同じ所が直されています。どちらの文を残すか選んでください。"
-    return "保存できませんでした。" + (f" ({r.error})" if r.error else "")
+    return "保存できませんでした。" + (f" ({ja(r.error)})" if r.error else "")
 
 
 def explain_publish(r) -> str:
@@ -821,13 +822,13 @@ def explain_publish(r) -> str:
         if r.personal:
             if r.token_present is False:
                 return "この PC に Cloudflare のトークンがありません。「最初の準備」で、Cloudflare につないでください。"
-            return "公開できませんでした。変更は、この PC に保存してあります。" + (f" ({r.error})" if r.error else "")
-        return "サーバーで公開できませんでした。" + (f" ({r.error})" if r.error else "")
+            return "公開できませんでした。変更は、この PC に保存してあります。" + (f" ({ja(r.error)})" if r.error else "")
+        return "サーバーで公開できませんでした。" + (f" ({ja(r.error)})" if r.error else "")
     if r.status == "refused" and (r.save is None or r.save.status != "refused"):
-        return r.error + "。変更は、サーバーに送ってあります。"
+        return ja(r.error) + "。変更は、サーバーに送ってあります。"
     if r.save is not None:
         return explain_save(r.save)
-    return r.message or r.error or "公開できませんでした。"
+    return ja(r.message or r.error or "公開できませんでした。")
 
 
 def history_rows(entries: list) -> list:
@@ -838,7 +839,7 @@ def history_rows(entries: list) -> list:
         d = e.get("date", "")
         files = list(e.get("files", []))
         names = ", ".join(files[:3]) + (t("more_files", n=len(files) - 3) if len(files) > 3 else "")
-        rows.append((d[:16].replace("T", " "), e.get("author", ""), e.get("message", ""), names))
+        rows.append((d[:16].replace("T", " "), e.get("author", ""), ja(e.get("message", "")), names))
     return rows
 
 
@@ -1314,10 +1315,10 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         try:
             value = await asyncio.to_thread(fn, *args, **kw)
         except SiteError as e:
-            self.say("", t("e_prefix") + str(e))
+            self.say("", t("e_prefix") + ja(e))
             return False, None
         except (OSError, ValueError) as e:
-            self.say("", t("e_prefix") + str(e))
+            self.say("", t("e_prefix") + ja(e))
             return False, None
         self.say("")
         return True, value
@@ -1796,7 +1797,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
                 ops._read_info(self.folder, i["path"]) for i in self.trashed]) if self.limited else set()
         except SiteError as e:
             self.articles, self.trashed = [], []
-            self.say("", t("e_prefix") + str(e))
+            self.say("", t("e_prefix") + ja(e))
         if self.view != "all" and self.view not in dict(list_views(self.articles, len(self.trashed))):
             self.view = "all"               # the last one of a view is gone
 
@@ -2111,7 +2112,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         try:
             terms = content.list_terms(self.folder)
         except SiteError as e:
-            self.say("", t("e_prefix") + str(e))
+            self.say("", t("e_prefix") + ja(e))
             return
         rows = []
         for i in terms[key]:
@@ -2736,7 +2737,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         try:
             await self.doc.insert_at_cursor(image_adoc(r))
         except Exception as e:  # the window reports its own failures
-            self.say("", t("e_prefix") + str(e))
+            self.say("", t("e_prefix") + ja(e))
             return
         # The document does not draw a picture put in this way until it reads the file again,
         # so the article is written (the same write as a save, nothing is sent) and opened again.
@@ -2781,7 +2782,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             try:
                 await self.doc.save()
             except Exception as e:  # the window reports its own failures
-                self.say("", t("e_prefix") + str(e))
+                self.say("", t("e_prefix") + ja(e))
                 return False
         if self.current:
             meta = self.panel_changes()
@@ -2944,7 +2945,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         if r["broken_links"]:
             items.append(ft.Text(t("preview_broken", n=len(r["broken_links"])), color=ft.Colors.ORANGE_800))
         for w in r["warnings"][:5]:
-            items.append(ft.Text(w, size=12, color=ft.Colors.ORANGE_800))
+            items.append(ft.Text(ja(w), size=12, color=ft.Colors.ORANGE_800))
         row = []
         if r["page"]:
             row.append(self.btn(t("open_browser"), lambda e, p=r["page"]: self.open_browser(p)))
@@ -3018,7 +3019,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         items = [ft.Text(t("refused_help"))]
         for x in refused:
             what = "undo_draft" if x.kind == "draft" else "undo_server" if x.path in there else "undo_remove"
-            items.append(ft.Column([ft.Text(x.reason, size=13, weight=ft.FontWeight.W_600),
+            items.append(ft.Column([ft.Text(ja(x.reason), size=13, weight=ft.FontWeight.W_600),
                                     ft.Text(t(what), size=13, color=QUIET)], spacing=2))
         self.set_body(*items, ft.Row([self.btn(t("undo_do"), self.later(self.do_undo, [x.path for x in refused]))]))
 
@@ -3092,7 +3093,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         try:
             choices = conflict_choices(self.conflicts, self.picks)
         except ValueError as e:
-            self.say("", str(e))
+            self.say("", ja(e))
             return
         ok, r = await self.work(t("p_resolve"), ops.resolve_conflicts, self.folder, choices)
         if not ok:

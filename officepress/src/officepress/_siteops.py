@@ -1161,8 +1161,8 @@ def _sync(f: str, res: SaveResult, s, choices: dict | None, env: dict):
                 _git(f, "reset", "-q", "--hard", remote_ref)
                 res.merged = True
             elif not _git(f, "merge-base", "--is-ancestor", remote_ref, "HEAD", check=False).ok:
-                m = _git(f, "merge", "--no-edit", "-m", "Merge the changes of the server", remote_ref,
-                         check=False, extra_env=env)
+                words = "サーバーの変更を取り込む" if s.language == "ja" else "Merge the changes of the server"
+                m = _git(f, "merge", "--no-edit", "-m", words, remote_ref, check=False, extra_env=env)
                 if not m.ok:
                     conflicts = _conflicts(f)
                     if not conflicts:
