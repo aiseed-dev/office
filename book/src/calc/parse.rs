@@ -753,9 +753,9 @@ pub(super) struct P<'a> {
     /// While the arguments of SUBTOTAL are read, a cell that holds a SUBTOTAL formula is read as
     /// empty (Excel and Euro-Office leave nested subtotals out)
     pub(super) skip_nested: std::cell::Cell<bool>,
-    /// LET が束ねた名前(大文字で持つ)。**後ろが勝ち**= 入れ子や
-    /// 同じ名前の付け直しで内側が外側を隠す
-    pub(super) lets: Vec<(String, Value)>,
+    /// The names that LET gives to values, in upper case. The last one counts: an inner LET
+    /// hides the name of an outer one
+    pub(super) lets: Vec<(String, AVal)>,
     /// The names of the workbook, for INDIRECT. In the formula itself they are replaced already
     pub(super) names: Option<&'a super::names::Names>,
     /// Where the workbook came from (an absolute path). Only `CELL("filename")`
@@ -1274,12 +1274,23 @@ impl<'a> P<'a> {
         }
     }
 
-    /// LET の中身。`(` の次から読み、閉じ括弧まで。
-    /// 「名前 , 値」の組が続く限り束ね、組でなくなった所が本体の式
-    pub(super) fn let_body(&mut self) -> Result<Value, String> {
+    /// The value that LET gave to a name
+    pub(super) fn bound(&self, name: &str) -> Option<&AVal> {
+        self.lets.iter().rev().find(|(n, _)| n == name).map(|(_, v)| v)
+    }
+
+    /// LET from after its `(` to its closing bracket. The names hold inside it only
+    pub(super) fn let_body<T: From<Value>>(&mut self, body: impl Fn(&mut Self) -> Result<T, String>) -> Result<T, String> {
+        let depth = self.lets.len();
+        let r = self.let_pairs(body);
+        self.lets.truncate(depth);
+        r
+    }
+
+    /// Pairs of a name and its value, and then the formula. A value may be an array
+    fn let_pairs<T: From<Value>>(&mut self, body: impl Fn(&mut Self) -> Result<T, String>) -> Result<T, String> {
         loop {
-            // 束縛の名前か? — **次が `,` のときだけ**名前として取る。
-            // 本体が名前1つだけ(LET(x,1,x))なら次は `)` なので本体に回る
+            // A name only when `,` follows: the formula can be a name alone (`LET(x,1,x)`)
             let pair = matches!(
                 (self.t.get(self.i), self.t.get(self.i + 1)),
                 (Some(Tok::Name(_)), Some(Tok::Comma))
@@ -1288,16 +1299,16 @@ impl<'a> P<'a> {
                 let Some(Tok::Name(n)) = self.t.get(self.i).cloned() else {
                     unreachable!("上で確かめた")
                 };
-                self.i += 2; // 名前と `,` を飛ばす
-                let v = self.expr()?;
+                self.i += 2;
+                let v = AP { p: self }.expr()?;
                 self.lets.push((n, v));
                 match self.next() {
                     Some(Tok::Comma) => continue,
-                    // 名前と値で終わった = 本体の式が無い
-                    _ => return Ok(Value::Error("#VALUE!".into())),
+                    // There is no formula after the last value
+                    _ => return Ok(Value::Error("#VALUE!".into()).into()),
                 }
             }
-            let body = self.expr()?;
+            let body = body(self)?;
             return match self.next() {
                 Some(Tok::RParen) => Ok(body),
                 _ => Err("引数の括弧が閉じていません".into()),
@@ -2077,14 +2088,10 @@ impl<'a> P<'a> {
                         if name == "CELL" {
                             return self.cell_info();
                         }
-                        // LET(名前, 値, [名前, 値]…, 式) — 名前を束ねてから
-                        // 最後の式を計算する。値は**先に計算して**束ねるので、
-                        // 後の束縛や本体から前の名前が見える(Excel と同じ)
+                        // LET(name, value, [name, value]…, formula). A value is calculated
+                        // when its turn comes, so what follows sees the names before it
                         if name == "LET" {
-                            let depth = self.lets.len();
-                            let r = self.let_body();
-                            self.lets.truncate(depth); // 束縛は LET の中だけ
-                            return r;
+                            return self.let_body(Self::expr);
                         }
                         // SUBTOTAL は絞り込みで隠れた行をいつも飛ばし、
                         // 101〜111 は手で隠した行も飛ばす。AGGREGATE は
@@ -2133,9 +2140,8 @@ impl<'a> P<'a> {
                     _ => match name.as_str() {
                         "TRUE" => Ok(Value::Bool(true)),
                         "FALSE" => Ok(Value::Bool(false)),
-                        // LET が束ねた名前(後ろが勝ち = 内側が外側を隠す)
-                        _ => match self.lets.iter().rev().find(|(n, _)| *n == name) {
-                            Some((_, v)) => Ok(v.clone()),
+                        _ => match self.bound(&name) {
+                            Some(v) => Ok(v.at(0, 0)),
                             None => Ok(Value::Error("#NAME?".into())),
                         },
                     },

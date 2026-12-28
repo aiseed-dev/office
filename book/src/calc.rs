@@ -57,3 +57,5 @@ pub use run::{
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod array_tests;

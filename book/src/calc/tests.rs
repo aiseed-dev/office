@@ -2121,11 +2121,11 @@ mod text_split_tests {
         // 負は後ろから
         assert_eq!(v("=TEXTAFTER(\"甲-乙-丙\",\"-\",-1)"), Value::Text("丙".into()));
         assert_eq!(v("=TEXTBEFORE(\"甲-乙-丙\",\"-\",-1)"), Value::Text("甲-乙".into()));
-        // 見つからなければ #N/A、4つ目を渡せばその値
+        // #N/A when it is not found, or the sixth argument
         assert_eq!(v("=TEXTBEFORE(\"甲乙\",\"-\")"), Value::Error("#N/A".into()));
-        assert_eq!(v("=TEXTBEFORE(\"甲乙\",\"-\",1,\"無\")"), Value::Text("無".into()));
-        // 区切りが空・0番目は #VALUE!(黙って全部を返さない)
-        assert_eq!(v("=TEXTBEFORE(\"甲乙\",\"\")"), Value::Error("#VALUE!".into()));
+        assert_eq!(v("=TEXTBEFORE(\"甲乙\",\"-\",1,,,\"無\")"), Value::Text("無".into()));
+        // An empty delimiter is found at the start; there is no number 0
+        assert_eq!(v("=TEXTBEFORE(\"甲乙\",\"\")"), Value::Text(String::new()));
         assert_eq!(v("=TEXTAFTER(\"甲-乙\",\"-\",0)"), Value::Error("#VALUE!".into()));
     }
 

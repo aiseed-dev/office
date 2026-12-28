@@ -6,6 +6,8 @@ use std::collections::HashSet;
 
 use crate::{format_value, Pos, Value};
 
+mod args;
+mod arrays;
 mod dates;
 mod dists;
 mod engineering;
@@ -19,14 +21,22 @@ mod text;
 
 use super::parse::*;
 use super::run::*;
+pub(super) use arrays::array_call;
 
 /// 配列数式の途中の値 — 1つの値か、2次元の並び。
+#[derive(Clone)]
 pub(super) enum AVal {
     One(Value),
     Arr(Vec<Vec<Value>>),
     /// 参照の和 `(A1:B2,C3:D4)`。領域ごとの2次元の並び。
     /// 四則には使えず(要素を取ると #VALUE!)、関数の引数にだけ渡せる
     Union(Vec<Vec<Vec<Value>>>),
+}
+
+impl From<Value> for AVal {
+    fn from(v: Value) -> AVal {
+        AVal::One(v)
+    }
 }
 
 impl AVal {
@@ -339,6 +349,20 @@ impl AP<'_, '_> {
                             vals.chunks((cols as usize).max(1)).map(|r| r.to_vec()).collect()),
                         RefAns::Bad(v) => AVal::One(v),
                     })
+                } else if n == "LET" {
+                    self.p.next();
+                    self.p.next();
+                    self.p.let_body(|p| AP { p }.expr())
+                } else if n == "XLOOKUP" {
+                    self.p.next();
+                    self.p.next();
+                    let args = self.p.args()?;
+                    let several = args.first().is_some_and(|g| g.values().len() > 1);
+                    match if several { None } else { arrays::lookup_line(&args) } {
+                        Some(Ok(rows)) => Ok(AVal::Arr(rows)),
+                        Some(Err(e)) => Ok(AVal::One(e)),
+                        None => call_each(&n, &[0], args, self.p.date1904),
+                    }
                 } else if let Some(which) = one_value_args(&n) {
                     // `N(A1:A3)` and `T(A1:A3)` read the first cell of a reference; an array
                     // that was calculated gives one answer per element
@@ -372,6 +396,13 @@ impl AP<'_, '_> {
                     Ok(AVal::One(self.p.atom()?))
                 }
             }
+            Some(Tok::Name(n)) => match self.p.bound(&n).cloned() {
+                Some(v) => {
+                    self.p.next();
+                    Ok(v)
+                }
+                None => Ok(AVal::One(self.p.atom()?)),
+            },
             _ => Ok(AVal::One(self.p.atom()?)),
         }
     }
@@ -1859,6 +1890,10 @@ impl Cells {
 }
 
 impl Arg {
+    /// Nothing stands between the commas (`SORT(A1:A9,,-1)`)
+    fn left_out(&self) -> bool {
+        matches!(self, Arg::One(Value::Empty))
+    }
     pub(super) fn values(&self) -> &[Value] {
         match self {
             Arg::One(v) | Arg::Cell(v) => std::slice::from_ref(v),
@@ -1950,7 +1985,7 @@ pub(super) fn one_value_args(name: &str) -> Option<&'static [usize]> {
         | "ISERROR" | "ISERR" | "ISNA" | "ISLOGICAL" | "ISNONTEXT" | "ERROR.TYPE" | "N" | "T" | "LEN" | "LENB"
         | "UPPER" | "LOWER" | "PROPER" | "TRIM" | "CLEAN" | "VALUE" | "NUMBERVALUE" | "TEXT" | "CODE" | "UNICODE"
         | "EXACT" | "ASC" | "JIS" | "DBCS" | "CONCATENATE" | "DATEVALUE" | "TIMEVALUE" | "ADDRESS" | "BASE"
-        | "DECIMAL" | "TEXTBEFORE" | "TEXTAFTER" | "BIN2DEC" | "BIN2HEX" | "BIN2OCT" | "DEC2BIN" | "DEC2HEX"
+        | "DECIMAL" | "BIN2DEC" | "BIN2HEX" | "BIN2OCT" | "DEC2BIN" | "DEC2HEX"
         | "DEC2OCT" | "HEX2BIN" | "HEX2DEC" | "HEX2OCT" | "OCT2BIN" | "OCT2DEC" | "OCT2HEX" | "COMPLEX" | "IMABS"
         | "IMREAL" | "IMAGINARY" | "IMARGUMENT" | "IMCONJUGATE" | "CONVERT" | "ERF" | "ERFC" | "ERF.PRECISE"
         | "ERFC.PRECISE" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE" | "GAUSS" | "PHI" | "FISHER" | "FISHERINV"
@@ -1963,6 +1998,8 @@ pub(super) fn one_value_args(name: &str) -> Option<&'static [usize]> {
         | "CHISQ.INV.RT" | "FDIST" | "F.DIST" | "F.DIST.RT" | "FINV" | "F.INV" | "F.INV.RT" | "TDIST" | "T.DIST"
         | "T.DIST.RT" | "T.DIST.2T" | "TINV" | "T.INV" | "T.INV.2T" | "CONFIDENCE" | "CONFIDENCE.NORM"
         | "CONFIDENCE.T" => &[],
+        // (several delimiters are looked for together)
+        "TEXTBEFORE" | "TEXTAFTER" => &[0, 2, 3, 4, 5],
         "VLOOKUP" | "HLOOKUP" => &[0, 2, 3],
         "MATCH" | "XMATCH" | "LOOKUP" | "RANK" | "RANK.EQ" | "RANK.AVG" => &[0],
         "LARGE" | "SMALL" | "PERCENTILE" | "PERCENTILE.INC" | "PERCENTILE.EXC" | "QUARTILE" | "QUARTILE.INC"
@@ -2307,341 +2344,6 @@ fn other(name: &str, given: &Given) -> Result<Value, String> {
             },
         },
     })
-}
-
-/// 行と列を入れ替える(SORT・UNIQUE の列方向が使う)
-fn transpose(rows: Vec<Vec<Value>>) -> Vec<Vec<Value>> {
-    let w = rows.iter().map(|r| r.len()).max().unwrap_or(0);
-    (0..w)
-        .map(|c| rows.iter().map(|r| r.get(c).cloned().unwrap_or(Value::Empty)).collect())
-        .collect()
-}
-
-pub(super) fn array_call(name: &str, args: Vec<Arg>) -> Result<Vec<Vec<Value>>, Value> {
-    let err = |s: &str| Value::Error(s.into());
-    // 範囲を行ごとに割る
-    let rows_of = |a: &Arg| -> Vec<Vec<Value>> {
-        match a {
-            Arg::One(v) | Arg::Cell(v) => vec![vec![v.clone()]],
-            Arg::Rect(w, vals) => {
-                let w = (*w).max(1) as usize;
-                vals.chunks(w).map(|r| r.to_vec()).collect()
-            }
-            // 参照の和は1つの並びにならない(Excel も #VALUE!)
-            Arg::Union(..) => vec![vec![Value::Error("#VALUE!".into())]],
-        }
-    };
-    match name {
-        "SEQUENCE" => {
-            // SEQUENCE(行, [列], [始まり], [間隔])
-            let g = |i: usize| args.get(i).map(|a| a.first().as_number());
-            let rows = g(0).unwrap_or(f64::NAN);
-            let cols = g(1).unwrap_or(1.0);
-            let start = g(2).unwrap_or(1.0);
-            let step = g(3).unwrap_or(1.0);
-            if !(1.0..=200_000.0).contains(&rows)
-                || !(1.0..=200_000.0).contains(&cols)
-                || rows * cols > 200_000.0
-            {
-                return Err(err("#NUM!"));
-            }
-            let (rows, cols) = (rows as usize, cols as usize);
-            Ok((0..rows)
-                .map(|r| {
-                    (0..cols)
-                        .map(|c| Value::Number(start + step * (r * cols + c) as f64))
-                        .collect()
-                })
-                .collect())
-        }
-        "MODE.MULT" => {
-            // 最頻値を全部、縦の並びで(出た順)。どの数も1回だけなら #N/A
-            let mut counts: Vec<(f64, usize)> = Vec::new();
-            for v in args.iter().flat_map(|g| g.values().iter()) {
-                if let Value::Number(n) = v {
-                    match counts.iter_mut().find(|(x, _)| x == n) {
-                        Some((_, c)) => *c += 1,
-                        None => counts.push((*n, 1)),
-                    }
-                }
-            }
-            let best = counts.iter().map(|(_, c)| *c).max().unwrap_or(0);
-            if best < 2 {
-                return Err(err("#N/A"));
-            }
-            Ok(counts
-                .into_iter()
-                .filter(|(_, c)| *c == best)
-                .map(|(n, _)| vec![Value::Number(n)])
-                .collect())
-        }
-        "UNIQUE" => {
-            // UNIQUE(範囲, [列の比較], [回数指定])。列の比較が TRUE なら列どうしを
-            // 比べる。回数指定が TRUE なら 1 回だけ出る物だけを返す。
-            // 文字の大小は区別しない(Excel と同じ)
-            let mut rows = rows_of(args.first().ok_or(err("#VALUE!"))?);
-            let by_col = args.get(1).map(|a| a.first().as_number() != 0.0).unwrap_or(false);
-            let once = args.get(2).map(|a| a.first().as_number() != 0.0).unwrap_or(false);
-            if by_col {
-                rows = transpose(rows);
-            }
-            let key_of = |row: &Vec<Value>| -> String {
-                row.iter().map(|v| v.display().to_lowercase()).collect::<Vec<_>>().join("\u{1}")
-            };
-            let mut count: std::collections::HashMap<String, usize> = Default::default();
-            for row in &rows {
-                *count.entry(key_of(row)).or_insert(0) += 1;
-            }
-            let mut seen = HashSet::new();
-            let mut out = Vec::new();
-            for row in rows {
-                let key = key_of(&row);
-                if once && count[&key] != 1 {
-                    continue;
-                }
-                if seen.insert(key) {
-                    out.push(row);
-                }
-            }
-            if out.is_empty() {
-                return Err(err("#CALC!"));
-            }
-            Ok(if by_col { transpose(out) } else { out })
-        }
-        "SORT" => {
-            // SORT(範囲, [並べ替え基準の番号], [順序 1/-1], [列方向])。
-            // 列方向が TRUE なら、番号は行の番号で、列を並べ替える
-            let mut rows = rows_of(args.first().ok_or(err("#VALUE!"))?);
-            let by_col = args.get(3).map(|a| a.first().as_number() != 0.0).unwrap_or(false);
-            if by_col {
-                rows = transpose(rows);
-            }
-            let w = rows.first().map(|r| r.len()).unwrap_or(0);
-            let idx = args.get(1).map(|a| a.first().as_number() as usize).unwrap_or(1);
-            let desc = args.get(2).map(|a| a.first().as_number() < 0.0).unwrap_or(false);
-            if idx == 0 || idx > w {
-                return Err(err("#VALUE!"));
-            }
-            rows.sort_by(|x, y| {
-                let (a, b) = (&x[idx - 1], &y[idx - 1]);
-                let o = match (a, b) {
-                    (Value::Number(p), Value::Number(q)) => {
-                        p.partial_cmp(q).unwrap_or(std::cmp::Ordering::Equal)
-                    }
-                    _ => a.display().to_lowercase().cmp(&b.display().to_lowercase()),
-                };
-                if desc { o.reverse() } else { o }
-            });
-            Ok(if by_col { transpose(rows) } else { rows })
-        }
-        "TEXTSPLIT" => {
-            // TEXTSPLIT(文字, 列の区切り, [行の区切り], [空を飛ばす])
-            // 区切りが空なら #VALUE!(黙って1個の塊を返さない)
-            let s = args.first().ok_or(err("#VALUE!"))?.first().display();
-            let col_d = args.get(1).map(|a| a.first().display()).unwrap_or_default();
-            let row_d = args.get(2).map(|a| a.first().display()).unwrap_or_default();
-            let skip_empty = args.get(3).is_some_and(|a| a.first().as_number() != 0.0);
-            if col_d.is_empty() && row_d.is_empty() {
-                return Err(err("#VALUE!"));
-            }
-            let lines: Vec<&str> = if row_d.is_empty() {
-                vec![s.as_str()]
-            } else {
-                s.split(row_d.as_str()).collect()
-            };
-            let mut out: Vec<Vec<Value>> = Vec::new();
-            for line in lines {
-                let cells: Vec<&str> = if col_d.is_empty() {
-                    vec![line]
-                } else {
-                    line.split(col_d.as_str()).collect()
-                };
-                let row: Vec<Value> = cells
-                    .into_iter()
-                    .filter(|c| !(skip_empty && c.is_empty()))
-                    .map(|c| Value::Text(c.to_string()))
-                    .collect();
-                if !(skip_empty && row.is_empty()) {
-                    out.push(row);
-                }
-            }
-            if out.is_empty() {
-                out.push(vec![Value::Text(String::new())]);
-            }
-            Ok(out)
-        }
-        // 拡張スピル。**縦横の向きを取り違えない**ことに注意して書く
-        "SORTBY" => {
-            // SORTBY(並べる範囲, 鍵の範囲, [1 昇順 / -1 降順])
-            let rows = rows_of(args.first().ok_or(err("#VALUE!"))?);
-            let keys: Vec<Value> = rows_of(args.get(1).ok_or(err("#VALUE!"))?)
-                .into_iter()
-                .map(|r| r.into_iter().next().unwrap_or(Value::Empty))
-                .collect();
-            if keys.len() != rows.len() {
-                return Err(err("#VALUE!"));
-            }
-            let desc = args
-                .get(2)
-                .map(|g| g.first().as_number() < 0.0)
-                .unwrap_or(false);
-            let mut idx: Vec<usize> = (0..rows.len()).collect();
-            idx.sort_by(|x, y| {
-                let (p, q) = (&keys[*x], &keys[*y]);
-                let o = match (p, q) {
-                    (Value::Number(m), Value::Number(n)) => {
-                        m.partial_cmp(n).unwrap_or(std::cmp::Ordering::Equal)
-                    }
-                    _ => p.display().cmp(&q.display()),
-                };
-                if desc { o.reverse() } else { o }
-            });
-            Ok(idx.into_iter().map(|i| rows[i].clone()).collect())
-        }
-        "RANDARRAY" => {
-            // RANDARRAY([行], [列], [最小], [最大], [整数か])
-            let n = |i: usize, d: f64| args.get(i).map(|g| g.first().as_number()).unwrap_or(d);
-            let (h, w) = (n(0, 1.0) as i64, n(1, 1.0) as i64);
-            if h < 1 || w < 1 || h * w > 200_000 {
-                return Err(err("#NUM!"));
-            }
-            let (lo, hi) = (n(2, 0.0), n(3, 1.0));
-            let whole = args.get(4).map(|g| g.first().as_number() != 0.0).unwrap_or(false);
-            let mut out = Vec::new();
-            for _r in 0..h {
-                let mut row = Vec::new();
-                for _c in 0..w {
-                    let v = lo + (hi - lo) * rand01();
-                    row.push(Value::Number(if whole { v.round() } else { v }));
-                }
-                out.push(row);
-            }
-            Ok(out)
-        }
-        "VSTACK" | "HSTACK" => {
-            // 縦(VSTACK)か横(HSTACK)に積む。足りない所は空
-            let mut parts: Vec<Vec<Vec<Value>>> = Vec::new();
-            for g in &args {
-                parts.push(rows_of(g));
-            }
-            if name == "VSTACK" {
-                let w = parts.iter().flatten().map(|r| r.len()).max().unwrap_or(0);
-                let mut out = Vec::new();
-                for p in parts {
-                    for mut r in p {
-                        r.resize(w, Value::Empty);
-                        out.push(r);
-                    }
-                }
-                Ok(out)
-            } else {
-                let h = parts.iter().map(|p| p.len()).max().unwrap_or(0);
-                let mut out = vec![Vec::new(); h];
-                for p in parts {
-                    let w = p.iter().map(|r| r.len()).max().unwrap_or(0);
-                    for (i, o) in out.iter_mut().enumerate() {
-                        let mut r = p.get(i).cloned().unwrap_or_default();
-                        r.resize(w, Value::Empty);
-                        o.extend(r);
-                    }
-                }
-                Ok(out)
-            }
-        }
-        "TAKE" | "DROP" => {
-            // TAKE(範囲, 行数, [列数]) / DROP(同じ)。負なら後ろから
-            let rows = rows_of(args.first().ok_or(err("#VALUE!"))?);
-            let nr = args.get(1).map(|g| g.first().as_number() as i64).unwrap_or(0);
-            let nc = args.get(2).map(|g| g.first().as_number() as i64);
-            let cut = |len: usize, n: i64, take: bool| -> (usize, usize) {
-                let len = len as i64;
-                let n = n.clamp(-len, len);
-                match (take, n >= 0) {
-                    (true, true) => (0, n as usize),
-                    (true, false) => ((len + n) as usize, len as usize),
-                    (false, true) => (n as usize, len as usize),
-                    (false, false) => (0, (len + n) as usize),
-                }
-            };
-            let take = name == "TAKE";
-            let (a0, a1) = cut(rows.len(), nr, take);
-            let mut out: Vec<Vec<Value>> = rows[a0.min(rows.len())..a1.min(rows.len())].to_vec();
-            if let Some(nc) = nc {
-                let w = out.iter().map(|r| r.len()).max().unwrap_or(0);
-                let (b0, b1) = cut(w, nc, take);
-                for r in out.iter_mut() {
-                    r.resize(w, Value::Empty);
-                    *r = r[b0.min(w)..b1.min(w)].to_vec();
-                }
-            }
-            if out.is_empty() {
-                return Err(err("#CALC!"));
-            }
-            Ok(out)
-        }
-        "TOCOL" | "TOROW" => {
-            // 並びを1列(1行)に均す。**空は飛ばす**(Excel の既定は残すが、
-            // 帳票では空の行が並ぶ方が困る…ので既定は残し、2つ目の引数で飛ばす)
-            let rows = rows_of(args.first().ok_or(err("#VALUE!"))?);
-            let skip_empty = args.get(1).map(|g| g.first().as_number() != 0.0).unwrap_or(false);
-            let flat: Vec<Value> = rows
-                .into_iter()
-                .flatten()
-                .filter(|v| !(skip_empty && v.is_empty()))
-                .collect();
-            if flat.is_empty() {
-                return Err(err("#CALC!"));
-            }
-            Ok(if name == "TOCOL" {
-                flat.into_iter().map(|v| vec![v]).collect()
-            } else {
-                vec![flat]
-            })
-        }
-        "TRANSPOSE" => {
-            let rows = rows_of(args.first().ok_or(err("#VALUE!"))?);
-            let h = rows.len();
-            let w = rows.iter().map(|r| r.len()).max().unwrap_or(0);
-            Ok((0..w)
-                .map(|c| {
-                    (0..h)
-                        .map(|r| rows[r].get(c).cloned().unwrap_or(Value::Empty))
-                        .collect()
-                })
-                .collect())
-        }
-        "FILTER" => {
-            // FILTER(範囲, 条件の範囲, [空のとき])
-            let rows = rows_of(args.first().ok_or(err("#VALUE!"))?);
-            let inc: Vec<Value> =
-                args.get(1).map(|a| a.values().to_vec()).unwrap_or_default();
-            if inc.len() != rows.len() {
-                return Err(err("#VALUE!"));
-            }
-            let out: Vec<Vec<Value>> = rows
-                .into_iter()
-                .zip(&inc)
-                .filter(|(_, i)| i.as_number() != 0.0)
-                .map(|(r, _)| r)
-                .collect();
-            if out.is_empty() {
-                // 1件も無いときは第3引数(無ければ #CALC! — Excel と同じ)
-                match args.get(2) {
-                    Some(d) => Ok(vec![vec![d.first()]]),
-                    None => Err(err("#CALC!")),
-                }
-            } else {
-                Ok(out)
-            }
-        }
-        // Functions taken from GridCraft (regression, MMULT ...) that answer a grid
-        _ => match super::gc::eval(name, &args, false) {
-            Some(super::gc::Answer::Grid(g)) => Ok(g),
-            Some(super::gc::Answer::Scalar(Value::Error(e))) => Err(Value::Error(e)),
-            Some(super::gc::Answer::Scalar(v)) => Ok(vec![vec![v]]),
-            None => Err(err("#NAME?")),
-        },
-    }
 }
 
 /// **足して、打ち消し合ったら 0 にします。**

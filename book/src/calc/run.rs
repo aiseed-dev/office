@@ -1067,7 +1067,7 @@ pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, bo
                     // 構造化参照(`[`)も deps では位置に解けない —
                     // 依存の順が読めないので、値が動かなくなるまで回す組に入れる
                     has_any_ci(f, dynamic_needles())
-                        || (contains_ci(f, "IF") && is_array_formula(&f.to_ascii_uppercase()))
+                        || (has_any_ci(f, &["IF", "XLOOKUP", "LET"]) && is_array_formula(&f.to_ascii_uppercase()))
                         || names.formula_uses(f, at, &dynamic_names)
                 })
                 .unwrap_or(false)
@@ -1104,16 +1104,27 @@ fn is_array_tokens(toks: &[Tok]) -> bool {
     toks.iter().any(|t| {
         matches!(t, Tok::Name(n) if ARRAY_FNS.contains(&n.as_str()))
             || matches!(t, Tok::LBrace)
-    }) || has_array_criteria(toks)
+    }) || let_names_a_range(toks)
+        || has_array_criteria(toks)
+}
+
+/// `LET(x,A1:A9,x*2)`: the name stands for all values, and the formula spills
+fn let_names_a_range(toks: &[Tok]) -> bool {
+    toks.iter().any(|t| matches!(t, Tok::Name(n) if n == "LET"))
+        && toks.windows(4).any(|w| {
+            matches!(w, [Tok::Name(_), Tok::Comma, Tok::Range(a, z) | Tok::Sheet(_, a, z), Tok::Comma] if a != z)
+        })
 }
 
 /// Whether a COUNTIF-family call has a range or an array as a criteria
 /// argument (`COUNTIF(A1:A5,A1:A5)`). Such a call answers one value per
-/// criterion and spills, so the formula is an array formula.
+/// criterion and spills, so the formula is an array formula. So is XLOOKUP that looks for
+/// several values, or that gives back a whole row or column of a range.
 fn has_array_criteria(toks: &[Tok]) -> bool {
     for (i, t) in toks.iter().enumerate() {
         let Tok::Name(n) = t else { continue };
-        if crit_arg_indices(n, usize::MAX).is_none() || toks.get(i + 1) != Some(&Tok::LParen) {
+        let lookup = n == "XLOOKUP";
+        if !lookup && crit_arg_indices(n, usize::MAX).is_none() || toks.get(i + 1) != Some(&Tok::LParen) {
             continue;
         }
         // Split the arguments at the commas of this call's own depth
@@ -1135,6 +1146,14 @@ fn has_array_criteria(toks: &[Tok]) -> bool {
                 }
                 _ => {}
             }
+        }
+        if lookup {
+            let several = |a: &&[Tok]| matches!(a, [Tok::Range(a, z)] | [Tok::Sheet(_, a, z)] if a != z);
+            let block = |a: &&[Tok]| matches!(a, [Tok::Range(a, z)] | [Tok::Sheet(_, a, z)] if a.row != z.row && a.col != z.col);
+            if args.first().is_some_and(several) || args.get(2).is_some_and(block) {
+                return true;
+            }
+            continue;
         }
         let array_like = |a: &[Tok]| {
             a.iter().any(|t| match t {
