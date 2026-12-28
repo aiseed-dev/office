@@ -198,6 +198,7 @@ The buttons of the bar:
 
 |‹ 投稿一覧 |Goes back to the list (‹ 固定ページ一覧 for a fixed page). The body and the panel are written into the file first, but they are sent to the server only when you press 下書きで保存
 |画像を入れる |Puts a picture after the paragraph where the cursor is (see "Pictures")
+|ブロックを追加 |Puts an accordion, steps, an FAQ or a balloon into the text (see "Accordion, steps, FAQ and balloon")
 |下書きで保存 |Writes the body and the panel into the file and records them. In a team, they are sent to the server (see the next section). The status does not change
 |プレビュー |Shows the site as it will be published (see "Look before you publish")
 |公開 |Saves, shows the site as it will be published, and publishes if you press 「この内容で公開する」. A draft becomes 公開済み (published) at that moment
@@ -242,6 +243,56 @@ Press 画像を入れる, and choose a picture file (png, jpg, gif, webp or svg)
 A png, jpg or webp picture whose long side is more than 1600 pixels is made smaller to 1600 pixels. This removes what the camera wrote into it, such as the place where it was taken. The file you chose is not changed. A gif, an svg, a picture that moves and a picture of 1600 pixels or less are copied as they are, with what the camera wrote.
 The picture goes after the block that holds the cursor. When the cursor is in a table, it goes at the end of the body. To move it, cut the picture and paste it where you want it.
 The pictures are recorded and sent to the server by 下書きで保存, together with the post.
+
+=== Accordion, steps, FAQ and balloon
+
+Press ブロックを追加, and choose a block. It goes after the paragraph where the cursor is, with sample text for you to change. The button is there for posts and pages in Markdown (`.md`) and AsciiDoc (`.adoc`).
+
+[cols="1,3"]
+|===
+|Block |On the site
+
+|アコーディオン |A list of headings. A press on a heading opens or closes the text under it. The texts are closed at first
+|ステップ |Steps with the numbers 1, 2, 3 from top to bottom
+|FAQ |Questions and answers, with Q and A in front
+|ふきだし |The words of a person in a balloon, with the picture and the name beside it
+|===
+
+For ふきだし, fill in these fields and press 入れる. You can leave the name and the picture empty:
+
+* 前に使った人: a person of a balloon in the site. The other fields are filled in with the same values. It is there when the site has a balloon with a name or a picture
+* 話す人の名前: the name under the picture
+* 画像の向き: 左 (left, the default) or 右 (right), the side of the picture
+* 画像を選ぶ: copies a picture into the site, in the same way as 画像を入れる. 画像を外す takes it from the balloon and keeps the file
+
+A block begins with a line such as 【FAQ】 and ends with 【/FAQ】. What is between the two lines belongs to the block, and you write it like the rest of the post, with pictures, lists and tables. In アコーディオン, ステップ and FAQ, each heading begins a new item: to add a question, add a heading and a text. Lower headings inside an item stay as headings of the text. The headings of the items are not in the table of contents.
+The editor shows these lines as text. To see the block as it is on the site, press プレビュー and then ブラウザーで開く.
+
+You can also type the lines yourself:
+
+[source,markdown]
+----
+【FAQ】
+
+### 送料はいくらですか
+
+全国一律 500 円です。
+
+### 返品はできますか
+
+届いてから 8 日以内ならできます。
+
+【/FAQ】
+
+【ふきだし 名前="店長" 画像="../../画像/2026/tencho.png" 向き="右"】
+
+分からないことは、お電話でお尋ねください。
+
+【/ふきだし】
+----
+
+Keep both lines of a block. When one of them is missing, or when one is inside a list and the other outside, the line appears on the site as text. When アコーディオン, ステップ or FAQ has no heading, only the text is shown. The preview tells you about both.
+The line begins and ends with the full-width brackets 【 and 】. A block can hold another block, such as a balloon in an answer.
 
 === Saving a draft
 
@@ -314,7 +365,7 @@ For a 寄稿者, the app looks like this:
 * The menu has ダッシュボード, 投稿, ユーザー, ツール and 設定 only
 * There is no 公開 button. Save the draft with 下書きで保存, and ask a 管理者, 編集者 or 投稿者 to publish it
 * In 投稿一覧, a post that cannot be changed has プレビュー only. When you open it, the app shows the preview, not the editor
-* ステータス has 下書き only. 画像を入れる is not there, and neither is ゴミ箱を空にする
+* ステータス has 下書き only. 画像を入れる is not there, and neither is ゴミ箱を空にする. A balloon can use the picture of 前に使った人, but not a new one
 * An own draft can be moved to the trash and back
 
 Once a draft is published, the 寄稿者 can no longer change it. When another writer sets it back to 下書き, it can be changed again.

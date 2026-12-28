@@ -737,7 +737,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
     articles included; `Page.draft` and `Page.scheduled` tell them, and their bodies are not
     made). `now` is the time of the build (see `site_now`; default the present time). Pages
     are sorted by path."""
-    from . import _pictures
+    from . import _blocks, _pictures
 
     folder = os.path.abspath(os.path.expanduser(folder))
     settings = settings or load_settings(folder)
@@ -800,6 +800,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
             except Exception as e:
                 problems.append(f"{rel}: cannot be read: {e}")
                 continue
+            page.body = _blocks.fill(page.body, lambda words, rel=rel: problems.append(f"{rel}: {words}"))
             if not page.title:
                 page.untitled = True
                 page.title = posixpath.splitext(posixpath.basename(rel))[0]

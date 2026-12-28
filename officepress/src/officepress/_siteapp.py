@@ -272,6 +272,7 @@ from . import _memberapp as memberapp  # noqa: E402
 from . import _chatapp as chatapp  # noqa: E402
 from . import _simpleapp as simpleapp  # noqa: E402
 from . import _shopapp as shopapp  # noqa: E402
+from . import _blockapp as blockapp  # noqa: E402
 from . import _pluginapp as pluginapp  # noqa: E402
 T.update(formapp.T)
 T.update(pluginapp.T)
@@ -279,6 +280,7 @@ T.update(memberapp.T)
 T.update(chatapp.T)
 T.update(simpleapp.T)
 T.update(shopapp.T)
+T.update(blockapp.T)
 
 
 def t(key: str, **kw) -> str:
@@ -1024,7 +1026,7 @@ PANEL_WIDTH = 280       # the settings beside the document, as in the block edit
 
 
 class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScreens, chatapp.ChatScreens,
-              simpleapp.SimpleScreens, shopapp.ShopScreens):
+              simpleapp.SimpleScreens, shopapp.ShopScreens, blockapp.BlockScreens):
     """The screens. One page; the body is replaced when the screen changes."""
 
     def __init__(self, page, folder: str | None):
@@ -2538,12 +2540,13 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.fields = {"title": ft.TextField(value=art.title, hint_text=t("f_title"), text_size=22, expand=True,
                                              border=ft.InputBorder.NONE, on_change=self.on_field, read_only=not self.can_set())}
         self.holder = ft.Container(expand=True, border=ft.Border.all(1, LINE))
+        self.strip = ft.Column(spacing=8, visible=False)
         self.make_doc()
         self.panel = ft.Container(width=PANEL_WIDTH, bgcolor="#ffffff", border=ft.Border.all(1, LINE), padding=12,
                                   visible=self.panel_open if self.panel_open is not None else (self.page.width or 800) >= 1000,
                                   content=ft.Column(self.panel_controls(art), spacing=10, scroll=ft.ScrollMode.AUTO))
         self.body.scroll = None
-        self.body.controls = [ft.Row([ft.Column([ft.Row([self.fields["title"]]), self.holder], spacing=6, expand=True), self.panel],
+        self.body.controls = [ft.Row([ft.Column([ft.Row([self.fields["title"]]), self.strip, self.holder], spacing=6, expand=True), self.panel],
                                      spacing=10, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH)]
         self.page.update()
 
@@ -2559,11 +2562,12 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.bar.content = ft.Row([
             self.link(t("to_products" if self.selling else "to_pages" if self.pages else "to_posts"), self.back_to_list),
             *([] if self.limited else [self.small_button(t("add_image"), self.do_add_image)]),
+            *([self.small_button(t("add_block"), self.do_blocks)] if self.takes_blocks() else []),
             ft.Container(expand=True, content=self.hint),
             self.small_button(t("save_draft"), self.do_save_article),
             self.small_button(t("preview"), self.do_preview_article),
             *([] if self.limited else [self.blue_button(t("publish"), self.do_publish_article)]),
-            self.small_button(t("panel"), self.do_panel)], spacing=8)
+            self.small_button(t("panel"), self.do_panel)], spacing=6)
 
     async def do_panel(self, _e=None):
         self.panel_open = self.panel.visible = not self.panel.visible

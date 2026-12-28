@@ -4,6 +4,7 @@
 
 ## 0.1.0a2
 
+* The button ブロックを追加 of the editor puts an accordion, steps, an FAQ or a balloon into a post or a page. The pages need no script for them. The colours are those of the design of the site.
 * The app can be read when the system is in dark mode. Before, most of the texts were light letters on a light background.
 * The button 読み込む of the screen コメント goes to the next line when the window is narrow. Before, it was cut at the right edge.
 

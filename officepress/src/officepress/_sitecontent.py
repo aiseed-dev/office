@@ -8,6 +8,7 @@ The server gets the commit at the next save.
 from __future__ import annotations
 
 import difflib
+import html as _html
 import os
 import posixpath
 import re
@@ -15,6 +16,7 @@ import shutil
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from . import _blocks
 from . import _siteops as ops
 from . import site as _site
 
@@ -105,6 +107,8 @@ def page_links(folder: str, rel: str, text: str | None = None) -> list:
         links += [m[1] for m in _ATTR_LINK.findall(body)]
     else:
         links += [m[1] for m in _ATTR_LINK.findall(text)]
+    for given in _blocks.IN_SOURCE.findall(text if suffix not in (".md", ".adoc") else body):
+        links.append(_blocks.attributes(_html.unescape(given)).get("画像", ""))
     image = ops._info_of(rel, text).image
     if image:       # written from the page, or from the top of the site (the WordPress import)
         from_page = _resolve(rel, image)

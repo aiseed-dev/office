@@ -89,6 +89,9 @@ class Doc(ft.Container):
         self.src, self.typed, self.on_change = src, "", on_change
         Doc.made.append(self)
 
+    async def insert_at_cursor(self, adoc):
+        self.typed += adoc
+
     async def save(self):
         if self.typed:
             write(self.src, read(self.src).rstrip("\n") + "\n\n" + self.typed + "\n")
@@ -178,12 +181,36 @@ async def drive(page):
 
     # the buttons of the bar and the links of the panel are those of the manual
     bar = [words(x)[0] for x in parts(a.bar) if getattr(x, "on_click", None)]
-    check(bar == [t(k) for k in ("to_posts", "add_image", "save_draft", "preview", "publish", "panel")], bar)
+    check(bar == [t(k) for k in ("to_posts", "add_image", "add_block", "save_draft", "preview", "publish", "panel")], bar)
     check([words(x)[0] for x in parts(a.panel) if getattr(x, "on_click", None)]
           == [t("add"), t("pick_image"), t("history"), t("to_trash")], words(a.panel))
     await click(a.bar, t("panel"))
     check(not a.panel.visible, "設定 hides the panel")
     await click(a.bar, t("panel"))
+
+    # a block goes into the text; the people of the balloons of the site can be chosen again
+    check(t("bl_help") not in words(a.body), "the strip is put away")
+    await click(a.bar, t("add_block"))
+    await click(a.strip, "FAQ")
+    check(not a.strip.visible and a.doc.typed.startswith("【FAQ】\n\n==== ") and a.hint.value == t("unsaved"), a.doc.typed)
+    a.doc.typed = ""
+    await click(a.bar, t("add_block"))
+    await click(a.strip, "ふきだし")
+    check(t("bl_before") not in words(a.strip), "nobody has spoken yet")
+    a.who.value, a.side.value = "店長", "右"
+    a.balloon_picture = "画像/2026/店長 1.png"
+    await click(a.strip, t("bl_put"))
+    check(a.doc.typed.startswith('【ふきだし 名前="店長" 画像="../../画像/2026/店長%201.png" 向き="右"】\n'), a.doc.typed)
+    await click(a.bar, t("save_draft"))
+    await click(a.bar, t("add_block"))
+    await click(a.strip, "ふきだし")
+    check(a.people == [("店長", "画像/2026/店長 1.png", "右")], a.people)
+    again = next(x for x in parts(a.strip) if isinstance(x, ft.Dropdown) and x.label == t("bl_before"))
+    again.value = "0"
+    await call(again.on_select, again)
+    check((a.who.value, a.side.value, a.balloon_picture) == ("店長", "右", "画像/2026/店長 1.png"), a.who.value)
+    await click(a.bar, t("add_block"))
+    check(not a.strip.visible, "the button puts the strip away")
 
     # saving: the body alone keeps the document; any field of the panel makes it read the file again
     n = len(Doc.made)
@@ -644,6 +671,10 @@ async def drive_contributor(page, folder):
     # the own draft: no picture, no publishing, and it stays a draft
     await a.open_article(mine)
     check(len(Doc.made) == n + 1 and not {t("publish"), t("add_image")} & set(words(a.bar)), words(a.bar))
+    await click(a.bar, t("add_block"))
+    await click(a.strip, "ふきだし")
+    check(t("bl_picture") not in words(a.strip) and t("bl_put") in words(a.strip), "a balloon, but no new picture")
+    await click(a.bar, t("add_block"))
     check([o.key for o in a.fields["status"].options] == ["draft"] and a.note.value == t("limited_note"), a.note.value)
     a.doc.typed = "寄稿の本文です。"
     await click(a.bar, t("save_draft"))
