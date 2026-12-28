@@ -100,6 +100,7 @@ pub(super) struct DrawingReader {
     is_abs: bool,
     /// A diagram frame (SmartArt) and the `r:dm` id of its data part
     is_smart: bool,
+    is_slicer: bool,
     smart_dm: Option<String>,
     rot: f32,
     flip_h: bool,
@@ -235,6 +236,12 @@ impl DrawingReader {
             b"graphicFrame" => self.is_chart = true,
             // The chart part of the frame (`c:chart r:id`, 20.5.2.17 / 21.2.2.27)
             b"chart" if self.is_chart => self.chart_rid = attr(&e, "id"),
+            // A slicer or a timeline. The shape an old Excel shows in its place says that it cannot
+            // be used there: it is not drawn
+            b"graphicData" if attr(&e, "uri").is_some_and(|u| u.ends_with("/slicer") || u.ends_with("/timeslicer")) => {
+                self.is_slicer = true;
+                self.fallback_wo_tobasu = true;
+            }
             // The frame holds a diagram, not a chart
             b"graphicData" if attr(&e, "uri").as_deref() == Some(DIAGRAM_URI) => {
                 self.is_smart = true;
@@ -671,6 +678,7 @@ impl DrawingReader {
         self.in_ln = false;
         self.is_chart = false;
         self.is_smart = false;
+        self.is_slicer = false;
         self.smart_dm = None;
         self.rot = 0.0;
         (self.flip_h, self.flip_v) = (false, false);
@@ -883,6 +891,7 @@ impl DrawingReader {
             (None, None, true) if !self.pts.is_empty() => {
                 Some(DrawKind::Shape(Box::new(self.own_line(tpl))))
             }
+            _ if self.is_slicer => Some(DrawKind::Slicer),
             _ if self.is_smart => Some(DrawKind::SmartArt(self.smart_dm.take().unwrap_or_default())),
             _ if self.is_chart => Some(DrawKind::Chart(
                 self.chart_rid.take().unwrap_or_default(),

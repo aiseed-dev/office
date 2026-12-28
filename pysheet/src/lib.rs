@@ -2196,6 +2196,7 @@ impl PySheet {
                     filter: true,
                     total_keep: Vec::new(),
                     own_style: None,
+                    frame: None,
                     col_names: Vec::new(),
                 });
             }
@@ -2716,6 +2717,7 @@ impl PySheet {
                 filter,
                 total_keep: Vec::new(),
                 own_style: None,
+                frame: None,
                 col_names: Vec::new(),
             });
             Ok(())

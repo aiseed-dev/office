@@ -1002,6 +1002,8 @@ pub(super) enum DrawKind {
     /// MS-ODRAWXML 2.1.3). Holds the `r:dm` relationship id of the data part,
     /// which names the laid-out result. It is not a chart.
     SmartArt(String),
+    /// A slicer or a timeline (MS-XLSX 2.3.4). It is not drawn; a save carries it over
+    Slicer,
     /// **数式**(テキストボックスの中の OMML)。中身は LaTeX に直した原文で、
     /// 絵にするのは受け手です。docx と同じ道([`typeset::omml`])を通ります
     Math(String),
@@ -1068,6 +1070,7 @@ pub(super) fn parse_table(xml: &str) -> Option<book::TableDef> {
         filter: xml.contains("<autoFilter"),
         total_keep: Vec::new(),
         own_style: None,
+        frame: None,
         col_names: Vec::new(),
     })
     .map(|mut t| {
@@ -2340,7 +2343,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
     let mut default_font: Option<(String, f32)> = None;
     let mut styles: Vec<book::CellFormat> = Vec::new();
     let mut dxfs: Vec<book::CondLook> = Vec::new();
-    let mut table_styles = Vec::new();
+    let mut table_styles = table_styles::Styles::default();
     // テーマの色(styles より先に読む — 色を解くのに要る)
     let theme_minor: Option<String>;
     let theme_colors: Vec<String> = {

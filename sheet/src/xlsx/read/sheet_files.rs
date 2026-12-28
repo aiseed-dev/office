@@ -59,7 +59,7 @@ pub(super) fn tables<R: Read + Seek>(
     zip: &mut zip::ZipArchive<R>,
     rels: &[Rel],
     dxfs: &[book::CondLook],
-    styles: &[std::sync::Arc<book::table_style::OwnStyle>],
+    styles: &table_styles::Styles,
     sh: &mut Sheet,
     rep: &mut Report,
 ) {
@@ -70,7 +70,7 @@ pub(super) fn tables<R: Read + Seek>(
             let _ = f.read_to_string(&mut tx);
         }
         if let Some(mut t) = parse_table(&tx) {
-            t.own_style = styles.iter().find(|s| t.style.as_ref() == Some(&s.name)).cloned();
+            styles.dress(&tx, &mut t);
             if tx.contains("<autoFilter") {
                 let f = parse_auto_filter(&tx, dxfs, &|c| visible_filter_values(sh, c, None), rep);
                 if let Some(f) = f {
@@ -246,6 +246,7 @@ pub(super) fn drawing<R: Read + Seek>(
                 // **持たないが、黙らない。** グラフの模型は持たない
                 // 決めなので描かないが、在ったことは帳簿に載せる。
                 // 原本の drawing は保存で持ち越されるので壊れはしない
+                DrawKind::Slicer => rep.note("スライサー"),
                 DrawKind::Chart(rid, to) => {
                     // **A display copy.** Line and area charts are drawn as shapes after
                     // the columns and rows are measured (`read_with`); the original

@@ -71,6 +71,9 @@ pub(super) fn draw_sheet(
     };
     let lay = Lay::new(grid, paper, setup, &areas);
     let first = if carry { board.len() - 1 } else { board.add_page(paper) };
+    if !setup.as_libreoffice {
+        board.scales.push((first, lay.scale));
+    }
     // The page that is being drawn (the header and the footer wait for the number of pages)
     let mut cur = first;
     let mut bands = lay.bands(&areas);

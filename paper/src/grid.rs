@@ -582,13 +582,14 @@ fn draw_header_footer(
         // Excel's is taken: Excel 16.0.20430 on Windows 11 set an xlsx's
         // header and footer in its 11pt default font, 2026-10-13)
         let pt = if default_pt > 0.0 { default_pt } else { book::DEFAULT_CELL_PT };
+        // They are printed at the scale of the sheet, unless the sheet says otherwise
+        // (`scaleWithDoc`, 18.3.1.46: Excel's PDFs of 14 workbooks at 54 to 95%)
+        let zoom = board.scales.iter().rev().find(|(p, _)| *p <= hf_pages.start).map_or(1.0, |s| s.1);
+        let zoom = if grid.hf_fixed { 1.0 } else { zoom };
+        let pt = pt * zoom;
         let em = pt * 25.4 / 72.0;
-        // The width of a text, full-width letters 1em and others 0.5em
-        let est = |s: &str, pt: f32| -> f32 {
-            s.chars()
-                .map(|c| if (c as u32) < 0x2E80 { 0.5 } else { 1.0 })
-                .sum::<f32>() * pt * 25.4 / 72.0
-        };
+        let haba = board.haba.clone();
+        let est = |s: &str, pt: f32| haba.mm(0, s, pt);
         const HF_INK: (f32, f32, f32) = (0.0, 0.0, 0.0);
         // The header's and footer's distance from the paper's edge
         // (`pageMargins@header` / `@footer`, Excel's 0.3in when none). Excel
@@ -599,10 +600,10 @@ fn draw_header_footer(
             let ink = &mut board.ink(page);
             let runs_of = |raw: &str| -> Vec<HfRun> { hf_runs(raw, offset + i + 1, total, &grid.name) };
             // One section's runs, set from x one after another
-            let width = |runs: &[HfRun]| -> f32 { runs.iter().map(|r| est(&r.text, r.pt.unwrap_or(pt))).sum() };
+            let width = |runs: &[HfRun]| -> f32 { runs.iter().map(|r| est(&r.text, r.pt.map_or(pt, |p| p * zoom))).sum() };
             let draw = |ink: &mut Ink<'_>, runs: &[HfRun], mut x: f32, y: f32| {
                 for r in runs {
-                    let size = r.pt.unwrap_or(pt);
+                    let size = r.pt.map_or(pt, |p| p * zoom);
                     let w = est(&r.text, size);
                     ink.text_kazari(&r.text, size, x, y, HF_INK, r.bold, 0, w, r.underline, r.strike, 0.0, r.italic);
                     x += w;
@@ -901,6 +902,8 @@ struct Board {
     fonts: Vec<String>,
     /// 書体ごとの字の幅([`Habakei`])。`fonts` と同じ番号で並びます
     haba: Habakei,
+    /// The first page of each sheet drawn, and the scale of the sheet
+    scales: Vec<(usize, f32)>,
     /// Cells of the sheet being drawn whose place the caller wants, with
     /// the key to file it under ([`pdfw::Spot`])
     want_cells: std::collections::HashMap<book::Pos, String>,
@@ -1094,6 +1097,7 @@ impl Board {
             want_cells: Default::default(),
             want_shapes: Default::default(),
             want_text: Default::default(),
+            scales: Vec::new(),
         }
     }
 
@@ -3431,6 +3435,19 @@ mod tests {
         assert_eq!(footers(&s), ["", "odd2", "odd3"]);
         s.hf_diff_odd_even = true;
         assert_eq!(footers(&s), ["", "even2", "odd3"]);
+    }
+
+    /// The footer is printed at the scale of the sheet, unless the sheet says that it keeps its size
+    #[test]
+    fn a_footer_is_scaled_with_its_sheet() {
+        let size = |fixed: bool| {
+            let mut s = Grid { name: "s".into(), print_scale: Some(50), hf_fixed: fixed, footer: Some("foot".into()), ..Default::default() };
+            s.set(book::Pos::new(0, 0), book::Cell::input("a"));
+            let leaves = sheet_leaves(&s, Paper::default(), &PrintSetup::default()).unwrap();
+            let foot = leaves[0].pieces.iter().find(|p| p.text.contains("foot")).unwrap().size_pt;
+            foot
+        };
+        assert!((size(false) * 2.0 - size(true)).abs() < 0.01, "{} {}", size(false), size(true));
     }
 
     /// A conditional format gives the text its strike-through and italic too, and an icon that

@@ -485,7 +485,9 @@ impl Slot<'_> {
             // the page before shows only its text
         } else if let Some(g) = fmt.fill_grad.as_ref() {
             fill_gradient(ink, fx, y_top - ma_h, fw, ma_h, g);
-        } else if let (Some(na), Some(mae)) = (gara, fill.and_then(hex_rgb)) {
+        } else if let Some(na) = gara {
+            // A pattern without a colour is black (`fgColor`, ECMA-376 18.8.19: automatic)
+            let mae = fill.and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
             let ji = fmt.fill_bg.as_deref().and_then(hex_rgb).unwrap_or((1.0, 1.0, 1.0));
             ink.fill(fx, y_top - ma_h, fw, ma_h, gara_iro(na, mae, ji));
         } else if let Some(c) = fill.and_then(hex_rgb) {

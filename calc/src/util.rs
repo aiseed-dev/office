@@ -2214,7 +2214,8 @@ pub(crate) fn cell_background(
     let Some(p) = &f.fill_pattern else { return (base.into(), None) };
     // 柄の下地は bgColor(無ければ白)、柄そのものは前景色(= fill)
     let bg = f.fill_bg.as_deref().map(hex).unwrap_or(gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
-    let fg = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba { r: 0.5, g: 0.5, b: 0.5, a: 1.0 });
+    // (a pattern without a colour is black)
+    let fg = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba { r: 0.0, g: 0.0, b: 0.0, a: 1.0 });
     match p.as_str() {
         // 斜めの縞。GPUI の斜線は1方向だけなので、上がりも下がりもこれで見せる
         "darkUp" | "darkDown" | "lightUp" | "lightDown" => {

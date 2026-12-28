@@ -72,6 +72,15 @@ pub struct OwnStyle {
     pub elements: Vec<(String, Element)>,
 }
 
+/// The lines of one table, over those of its style (`tableBorderDxfId`, `headerRowBorderDxfId` and
+/// `totalsRowBorderDxfId`, ECMA-376 18.5.1.2). In the order of [`Element::sides`]
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Frame {
+    pub table: [Option<Side>; 6],
+    pub header: [Option<Side>; 6],
+    pub total: [Option<Side>; 6],
+}
+
 fn tc(s: &str) -> Option<Colour> {
     if s == "-" {
         return None;
@@ -166,13 +175,14 @@ pub fn table_look(t: &TableDef, theme: &[String], p: Pos) -> Option<TableLook> {
     }
     // An empty name: the file gives the table no style
     let name = t.style.as_deref().unwrap_or("TableStyleMedium2");
-    if name.is_empty() {
+    let els = match t.own_style.as_deref() {
+        Some(own) if own.name == name => Some(&own.elements),
+        _ => presets().get(name),
+    };
+    if els.is_none() && t.frame.is_none() {
         return None;
     }
-    let els = match t.own_style.as_deref() {
-        Some(own) if own.name == name => &own.elements,
-        _ => presets().get(name)?,
-    };
+    let els = els.map_or(&[][..], |e| &e[..]);
     let (r0, r1, c0, c1) = (t.a.row, t.b.row, t.a.col, t.b.col);
     // The data rows: without the header and the total row
     let d0 = if t.header { r0 + 1 } else { r0 };
@@ -225,28 +235,39 @@ pub fn table_look(t: &TableDef, theme: &[String], p: Pos) -> Option<TableLook> {
         if el.bold.is_some() {
             out.bold = el.bold;
         }
+        out.lines(&el.sides, theme, p, (ar0, ar1, ac0, ac1));
+    }
+    if let Some(f) = t.frame.as_deref() {
+        out.lines(&f.table, theme, p, (r0, r1, c0, c1));
+        if t.header && p.row == r0 {
+            out.lines(&f.header, theme, p, (r0, r0, c0, c1));
+        }
+        if t.totals && p.row == r1 {
+            out.lines(&f.total, theme, p, (r1, r1, c0, c1));
+        }
+    }
+    Some(out)
+}
+
+impl TableLook {
+    /// Lays the lines of an area (first and last row, first and last column) over those the cell has
+    fn lines(&mut self, sides: &[Option<Side>; 6], theme: &[String], p: Pos, (r0, r1, c0, c1): (u32, u32, u32, u32)) {
         let edge = |s: &Option<Side>| -> Option<Edge> {
             let (st, c) = s.as_ref()?;
             Some(Edge::line(*st, c.as_ref().and_then(|c| u32::from_str_radix(&c.on(theme), 16).ok())))
         };
-        let [top, bottom, left, right, vertical, horizontal] = &el.sides;
-        let pick = |outer: bool, side: &Option<Side>, inner: &Option<Side>| {
-            if outer { edge(side) } else { edge(inner) }
-        };
-        if let Some(e) = pick(p.row == ar0, top, horizontal) {
-            out.top = Some(e);
-        }
-        if let Some(e) = pick(p.row == ar1, bottom, horizontal) {
-            out.bottom = Some(e);
-        }
-        if let Some(e) = pick(p.col == ac0, left, vertical) {
-            out.left = Some(e);
-        }
-        if let Some(e) = pick(p.col == ac1, right, vertical) {
-            out.right = Some(e);
+        let [top, bottom, left, right, vertical, horizontal] = sides;
+        for (to, outer, side, inner) in [
+            (&mut self.top, p.row == r0, top, horizontal),
+            (&mut self.bottom, p.row == r1, bottom, horizontal),
+            (&mut self.left, p.col == c0, left, vertical),
+            (&mut self.right, p.col == c1, right, vertical),
+        ] {
+            if let Some(e) = edge(if outer { side } else { inner }) {
+                *to = Some(e);
+            }
         }
     }
-    Some(out)
 }
 
 /// [`table_look`] for the first table of `tables` that holds `p`
@@ -322,6 +343,7 @@ mod tests {
             total_keep: Vec::new(),
             col_names: Vec::new(),
             own_style: None,
+            frame: None,
         }
     }
 

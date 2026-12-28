@@ -1425,6 +1425,11 @@ pub struct Sheet {
     pub hf_diff_odd_even: bool,
     /// 先頭頁だけ分ける(headerFooter differentFirst)
     pub hf_diff_first: bool,
+    /// The header and the footer keep their size when the sheet is printed smaller or larger
+    /// (`headerFooter@scaleWithDoc="0"`, ECMA-376 18.3.1.46; the default scales them)
+    pub hf_fixed: bool,
+    /// The header and the footer do not follow the margins (`alignWithMargins="0"`)
+    pub hf_own_margins: bool,
     /// 読んだ xlsx の図形(**表示だけ**。保存は原文の持ち越しが担う)
     pub shapes: Vec<SheetShape>,
     /// **このアプリで挿した**図形。保存でこちらが DrawingML として書き出す
@@ -4455,6 +4460,8 @@ pub struct TableDef {
     /// The style the file defines itself, when `style` is not a built-in one. It counts as long as
     /// `style` is its name
     pub own_style: Option<std::sync::Arc<crate::table_style::OwnStyle>>,
+    /// The lines the table has over those of its style
+    pub frame: Option<std::sync::Arc<crate::table_style::Frame>>,
 }
 
 impl Default for TableDef {
@@ -4473,6 +4480,7 @@ impl Default for TableDef {
             filter: true,
             total_keep: Vec::new(),
             own_style: None,
+            frame: None,
             col_names: Vec::new(),
         }
     }

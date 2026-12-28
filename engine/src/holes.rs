@@ -105,6 +105,8 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("footer_first", Watch::Look),
     ("hf_diff_odd_even", Watch::Look),
     ("hf_diff_first", Watch::Look),
+    ("hf_fixed", Watch::Skip("the header of an xlsx keeps its size at any scale; the template does not hold it yet")),
+    ("hf_own_margins", Watch::Skip("the header of an xlsx does not follow the margins; only the save of the xlsx uses it")),
     ("shapes", Watch::Aside),
     ("images", Watch::Aside),
     ("phonetics", Watch::Body),

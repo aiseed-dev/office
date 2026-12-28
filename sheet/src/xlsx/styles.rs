@@ -455,7 +455,9 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
             // 柄の地の色。**柄があるときだけ持つ** — べた塗りの bgColor は
             // `indexed="64"`(自動)で意味を持たず、拾うと差分が濁る
             b"bgColor" if in_fills && !pattern_none && fill.pattern.is_some() => {
-                fill.bg = rgb(&e).or_else(|| indexed(&e));
+                fill.bg = rgb(&e)
+                    .or_else(|| indexed(&e))
+                    .or_else(|| theme_ref(&e).map(|(i, t)| book::theme::resolve(theme, i, t as f32 / 1000.0)));
             }
             b"border" if in_borders => {
                 bd = Borders::default();

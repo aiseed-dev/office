@@ -7597,6 +7597,29 @@ mod chart_read_tests {
         }
     }
 
+    /// The switches of the header stay: that it keeps its size, and does not follow the margins
+    #[test]
+    fn the_switches_of_the_header_stay() {
+        let mut b = Book::new();
+        let s = &mut b.sheets[0];
+        s.set(Pos::new(0, 0), Cell::input("a"));
+        (s.footer, s.hf_fixed, s.hf_own_margins) = (Some("&P".into()), true, true);
+        let mut out = Cursor::new(Vec::new());
+        write(&b, &mut out).unwrap();
+        let out = out.into_inner();
+        assert!(part_text(&out, "xl/worksheets/sheet1.xml").contains(r#"<headerFooter scaleWithDoc="0" alignWithMargins="0">"#));
+        let (b, _) = read(Cursor::new(&out)).unwrap();
+        assert!(b.sheets[0].hf_fixed && b.sheets[0].hf_own_margins);
+    }
+
+    /// The text an old Excel shows in the place of a slicer is not drawn
+    #[test]
+    fn the_stand_in_of_a_slicer_is_not_drawn() {
+        let dr = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a"><xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>8</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><mc:AlternateContent><mc:Choice Requires="a14"><xdr:graphicFrame><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2010/slicer"><sle:slicer name="x"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice><mc:Fallback><xdr:sp><xdr:spPr><a:prstGeom prst="rect"/></xdr:spPr><xdr:txBody><a:p><a:r><a:t>old</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>"#;
+        let v = crate::xlsx::read::parse_drawing_anchors(dr);
+        assert!(matches!(v.as_slice(), [(.., crate::xlsx::read::DrawKind::Slicer)]));
+    }
+
     /// The cut and the turn of a picture, and that it is not printed, are read, and written for a
     /// picture put in here. The anchor of a picture on its side holds the turned box
     #[test]

@@ -1487,6 +1487,12 @@ pub(super) fn print_extra_xml(orig: &str, sh: &Sheet) -> String {
         if sh.hf_diff_first {
             attrs.push_str(" differentFirst=\"1\"");
         }
+        if sh.hf_fixed {
+            attrs.push_str(" scaleWithDoc=\"0\"");
+        }
+        if sh.hf_own_margins {
+            attrs.push_str(" alignWithMargins=\"0\"");
+        }
         out.push_str(&format!("<headerFooter{attrs}>"));
         // 並びはスキーマ(CT_HeaderFooter)の順: odd → even → first
         for (tag, v) in [

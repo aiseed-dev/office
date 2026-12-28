@@ -118,6 +118,9 @@ impl SheetReader<'_> {
             b"headerFooter" => {
                 self.sh.hf_diff_odd_even = on(e, "differentOddEven");
                 self.sh.hf_diff_first = on(e, "differentFirst");
+                let off = |k: &str| matches!(attr(e, k).as_deref(), Some("0" | "false"));
+                self.sh.hf_fixed = off("scaleWithDoc");
+                self.sh.hf_own_margins = off("alignWithMargins");
             }
             b"customSheetView" => self.in_custom_view = true,
             _ => self.property(e, n),

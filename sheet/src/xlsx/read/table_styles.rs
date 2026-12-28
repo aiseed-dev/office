@@ -1,13 +1,40 @@
 //! Reads the table styles a workbook defines itself (`tableStyles` of styles.xml, ECMA-376 18.8.40)
 use super::*;
-use book::table_style::{Colour, Element, OwnStyle, Shade, Side};
+use book::table_style::{Colour, Element, Frame, OwnStyle, Shade, Side};
 use book::{BStyle, CondLook};
 use std::sync::Arc;
 
 /// The table styles of the workbook. `dxfs` are the looks of its `dxf`s, in the order of the file
-pub(super) fn own(xml: &str, dxfs: &[CondLook], theme: &[String]) -> Vec<Arc<OwnStyle>> {
-    let Some(part) = xml.find("<tableStyles").map(|i| &xml[i..]) else { return Vec::new() };
+pub(super) fn own(xml: &str, dxfs: &[CondLook], theme: &[String]) -> Styles {
     let parts = parts(xml, theme);
+    let own = own_styles(xml, dxfs, &parts);
+    Styles { own, parts }
+}
+
+/// The table styles of a workbook, and the borders of its `dxf`s, which its tables name too
+#[derive(Default)]
+pub(super) struct Styles {
+    own: Vec<Arc<OwnStyle>>,
+    parts: Vec<Parts>,
+}
+
+impl Styles {
+    /// Gives a table that was read from `xml` its style and its own lines
+    pub fn dress(&self, xml: &str, t: &mut book::TableDef) {
+        t.own_style = self.own.iter().find(|s| t.style.as_ref() == Some(&s.name)).cloned();
+        let head = xml.find("<table ").map_or("", |i| &xml[i..]);
+        let attrs = tag_attrs(head.split('>').next().unwrap_or(""));
+        let sides = |k: &str| {
+            let id = attrs.iter().find(|a| a.0 == k).and_then(|a| a.1.parse::<usize>().ok());
+            id.and_then(|i| self.parts.get(i)).map(|p| p.0.clone()).unwrap_or_default()
+        };
+        let f = Frame { table: sides("tableBorderDxfId"), header: sides("headerRowBorderDxfId"), total: sides("totalsRowBorderDxfId") };
+        t.frame = (f != Frame::default()).then(|| Arc::new(f));
+    }
+}
+
+fn own_styles(xml: &str, dxfs: &[CondLook], parts: &[Parts]) -> Vec<Arc<OwnStyle>> {
+    let Some(part) = xml.find("<tableStyles").map(|i| &xml[i..]) else { return Vec::new() };
     let mut out = Vec::new();
     let mut now: Option<OwnStyle> = None;
     let mut r = Reader::from_str(part);
@@ -132,8 +159,8 @@ mod tests {
             <tableStyleElement type="secondRowStripe" size="2" dxfId="3"/><tableStyleElement type="totalRow" dxfId="4"/></tableStyle></tableStyles></styleSheet>"##;
         let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
         let styles = own(xml, &parse_dxfs(xml, &theme), &theme);
-        assert_eq!(styles.len(), 1);
-        let mut t = TableDef { style: Some("A & B".into()), a: Pos::new(0, 0), b: Pos::new(6, 2), own_style: Some(styles[0].clone()), ..Default::default() };
+        assert_eq!(styles.own.len(), 1);
+        let mut t = TableDef { style: Some("A & B".into()), a: Pos::new(0, 0), b: Pos::new(6, 2), own_style: Some(styles.own[0].clone()), ..Default::default() };
         let look = |t: &TableDef, th: &[String], r| book::table_style::table_look(t, th, Pos::new(r, 1));
         let head = look(&t, &theme, 0).unwrap();
         assert_eq!((head.fill.as_ref(), head.color.as_ref(), head.bold), (Some(&theme[5]), Some(&theme[0]), Some(true)));
@@ -155,5 +182,18 @@ mod tests {
         // Another style is chosen: the own one is not used any more
         t.style = Some("TableStyleLight1".into());
         assert_ne!(look(&t, &theme, 0).unwrap().fill.as_deref(), Some(theme[5].as_str()));
+    }
+
+    /// The lines a table has of its own lie over those of its style
+    #[test]
+    fn the_lines_of_a_table_lie_over_its_style() {
+        let xml = r#"<styleSheet><dxfs count="1"><dxf><border><left style="medium"><color rgb="FFFF0000"/></left><top/></border></dxf></dxfs></styleSheet>"#;
+        let styles = own(xml, &[], &[]);
+        for style in ["TableStyleMedium1", ""] {
+            let mut t = TableDef { style: Some(style.into()), a: Pos::new(0, 0), b: Pos::new(3, 2), ..Default::default() };
+            styles.dress(r#"<table id="1" ref="A1:C4" tableBorderDxfId="0"><tableColumns/></table>"#, &mut t);
+            let look = book::table_style::table_look(&t, &[], Pos::new(1, 0)).unwrap();
+            assert_eq!(look.left.map(|e| (e.style, e.color)), Some((BStyle::Medium, Some(0xFF0000))), "{style}");
+        }
     }
 }
