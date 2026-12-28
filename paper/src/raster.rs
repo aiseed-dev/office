@@ -529,7 +529,7 @@ fn render_inner(
         if !fonts.is_empty() {
             letters(&mut cx, &mut res, leaf, (z_lo, z_hi), h_mm, mm, fonts, fd, only);
         }
-        lap.mark("moji");
+        lap.mark("glyphs");
     }
 
     // **字の上に引く線**(手描きのペン)。字を書いた後に引きます

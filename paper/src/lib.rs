@@ -5606,7 +5606,7 @@ pub fn layout_doc_memo(
             }
         } else {
             let measure = opts.measure_mm.unwrap_or_else(|| page.column_measure_mm());
-            let mut lap = timing::Lap::new("kumu");
+            let mut lap = timing::Lap::new("layout");
             (sheet, memo) = typeset::layout_memo(doc, &m, &typeset::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0}, reuse);
             lap.mark("layout");
             if !opts.endless {
