@@ -1,0 +1,397 @@
+//! Reads the conditional formats of a worksheet: the kinds the model holds; the rest is kept as
+//! written.
+use super::*;
+use book::{BarExt, CondKind, CondLook, CondMore, CondOp, CondOpts, CondPeriod, CondRule, CondVo, CondVoKind};
+use quick_xml::events::BytesStart;
+
+pub(super) fn conditional(s: &str, sh: &mut Sheet, dxfs: &[CondLook]) {
+    let mut r = Reader::from_str(s);
+    let mut buf = Vec::new();
+    let mut c = CondReader { s, sh, dxfs, sqref: Vec::new(), sqref_text: String::new(), rule: None, linked: Default::default(), ext: None };
+    loop {
+        let at = r.buffer_position() as usize;
+        let ev = r.read_event_into(&mut buf);
+        let to = r.buffer_position() as usize;
+        match ev {
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Start(e)) => c.start(&e, at),
+            // (`<formula/>` and `<x14:id/>` say nothing)
+            Ok(Event::Empty(e)) if !matches!(local(e.name().as_ref()), b"formula" | b"id") => {
+                c.start(&e, at);
+                // A rule without children has no end event: it is whole at once
+                if local(e.name().as_ref()) == b"cfRule" {
+                    if let Some(rule) = c.rule.take() {
+                        c.close(Rule { ext: None, ..rule }, to);
+                    }
+                }
+            }
+            Ok(Event::Text(t)) => c.text(&t.unescape().unwrap_or_default()),
+            Ok(Event::End(e)) => c.end(local(e.name().as_ref()), to),
+            _ => {}
+        }
+        buf.clear();
+    }
+}
+
+struct CondReader<'a> {
+    s: &'a str,
+    sh: &'a mut Sheet,
+    dxfs: &'a [CondLook],
+    /// Every range of the `sqref` (ECMA-376 18.3.1.18: a list of ranges), and its text
+    sqref: Vec<(Pos, Pos)>,
+    sqref_text: String,
+    rule: Option<Rule>,
+    /// The Excel 2010 extension: a rule names its `x14:cfRule` by a GUID, and the extension
+    /// comes later in the sheet (ECMA-376 18.3.1.28, 18.3.1.49; MS-XLSX x14 data bar). These are the
+    /// rules in `Sheet::cond` that name each GUID
+    linked: std::collections::HashMap<String, std::ops::Range<usize>>,
+    ext: Option<Extension>,
+}
+
+/// The `x14:conditionalFormatting` that is open
+struct Extension {
+    /// Where it starts in the sheet
+    at: usize,
+    /// The ids of its rules, and whether all its rules went into the model
+    ids: Vec<String>,
+    used: bool,
+}
+
+/// What a rule is, as far as its attributes say it
+enum Head {
+    Whole(CondKind),
+    /// `cellIs`, with its operator
+    Compare(String),
+    Bar,
+    Scale,
+    Icons,
+    Formula,
+    /// No kind of the model
+    Other,
+}
+
+/// The `cfRule` that is open
+struct Rule {
+    head: Head,
+    at: usize,
+    dxf: Option<usize>,
+    opts: CondOpts,
+    formulas: Vec<String>,
+    in_formula: bool,
+    colors: Vec<String>,
+    points: Vec<(String, String, bool)>,
+    icons: Option<String>,
+    /// The GUID of its extension
+    link: String,
+    in_link: bool,
+    /// For an `x14:cfRule`: its id, its type, and what its children say of a bar
+    ext: Option<ExtRule>,
+}
+
+#[derive(Default)]
+struct ExtRule {
+    id: String,
+    kind: String,
+    bar: BarExt,
+    min_len: Option<u32>,
+    max_len: Option<u32>,
+}
+
+fn flag(e: &BytesStart, k: &str, default: bool) -> bool {
+    match attr(e, k).as_deref() {
+        Some("1" | "true") => true,
+        Some("0" | "false") => false,
+        _ => default,
+    }
+}
+
+fn number<T: std::str::FromStr>(e: &BytesStart, k: &str) -> Option<T> {
+    attr(e, k).and_then(|v| v.parse().ok())
+}
+
+/// `rgb` without the two digits of its opacity
+fn rgb_of(e: &BytesStart) -> Option<String> {
+    attr(e, "rgb").map(|v| if v.len() == 8 { v[2..].to_string() } else { v })
+}
+
+fn ranges(sqref: &str) -> Vec<(Pos, Pos)> {
+    let range = |v: &str| {
+        let (a, b) = v.split_once(':').unwrap_or((v, v));
+        Pos::parse(a).zip(Pos::parse(b))
+    };
+    sqref.split_whitespace().filter_map(range).collect()
+}
+
+impl CondReader<'_> {
+    fn start(&mut self, e: &BytesStart, at: usize) {
+        let full = e.name();
+        let (n, x14) = (local(full.as_ref()), full.as_ref().starts_with(b"x14:"));
+        match n {
+            b"conditionalFormatting" if x14 => {
+                self.ext = Some(Extension { at, ids: Vec::new(), used: true });
+                self.sqref.clear();
+            }
+            b"conditionalFormatting" => {
+                self.sqref_text = attr(e, "sqref").unwrap_or_default();
+                self.sqref = ranges(&self.sqref_text);
+            }
+            b"cfRule" => self.rule = Some(Rule::new(e, at, x14)),
+            _ => {
+                if let Some(rule) = &mut self.rule {
+                    rule.child(e, n, x14);
+                }
+            }
+        }
+    }
+
+    fn text(&mut self, t: &str) {
+        let Some(rule) = &mut self.rule else { return };
+        if rule.in_link {
+            rule.link.push_str(t.trim());
+        } else if let (true, Some(f)) = (rule.in_formula, rule.formulas.last_mut()) {
+            f.push_str(t);
+        }
+    }
+
+    fn end(&mut self, n: &[u8], to: usize) {
+        match n {
+            b"cfRule" => {
+                if let Some(rule) = self.rule.take() {
+                    self.close(rule, to);
+                }
+            }
+            b"conditionalFormatting" => match self.ext.take() {
+                Some(x) => self.close_extension(x, to),
+                None => self.sqref.clear(),
+            },
+            _ => {
+                if let Some(rule) = &mut self.rule {
+                    rule.in_formula &= n != b"formula";
+                    rule.in_link &= n != b"id";
+                }
+            }
+        }
+    }
+
+    /// Puts a whole rule into the model; the text of its element ends at `to`
+    fn close(&mut self, rule: Rule, to: usize) {
+        if let Some(x) = rule.ext {
+            return self.extend(x);
+        }
+        let before = self.sh.cond.len();
+        if let Some(kind) = rule.kind() {
+            let mut look = rule.dxf.and_then(|i| self.dxfs.get(i).cloned()).unwrap_or_default();
+            look.src_dxf = rule.dxf.filter(|&i| i < self.dxfs.len());
+            look.opts = rule.opts;
+            // One rule for each range of the `sqref`
+            self.sh.cond.extend(self.sqref.iter().map(|&range| CondRule { range, kind: kind.clone(), look: look.clone() }));
+        } else if !self.sqref.is_empty() {
+            // A rule that cannot be held is kept as the file wrote it
+            let text = format!("<conditionalFormatting sqref=\"{}\">{}</conditionalFormatting>", self.sqref_text, &self.s[rule.at..to]);
+            self.sh.cond_raw.push(strip_rev_attrs(&text));
+        }
+        let put = before..self.sh.cond.len();
+        if !rule.link.is_empty() && !put.is_empty() {
+            self.linked.insert(rule.link, put);
+        }
+    }
+
+    /// The extension goes to the rules that name it
+    fn extend(&mut self, x: ExtRule) {
+        let rules = self.linked.get(&x.id).map(|at| &mut self.sh.cond[at.clone()]);
+        let mut used = false;
+        for rule in rules.into_iter().flatten() {
+            let opts = &mut rule.look.opts;
+            if x.kind == "dataBar" {
+                opts.min_len = x.min_len;
+                opts.max_len = x.max_len;
+                opts.bar = Some(Box::new(x.bar.clone()));
+                used = true;
+            } else {
+                // Any other extension (an icon set of one's own icons, a
+                // rule of formulas) is kept as written, named by the rule
+                opts.x14_id = Some(x.id.clone());
+            }
+        }
+        if let Some(ext) = &mut self.ext {
+            ext.used &= used;
+            ext.ids.push(x.id);
+        }
+    }
+
+    /// The end of an `x14:conditionalFormatting`. What the model holds is written again from the
+    /// model; the rest is kept, named by a rule of the model or on its own
+    fn close_extension(&mut self, x: Extension, to: usize) {
+        if x.used {
+            return;
+        }
+        let named = |id: &String| self.sh.cond.iter().any(|c| c.look.opts.x14_id.as_ref() == Some(id));
+        let link = x.ids.into_iter().find(named);
+        self.sh.cond_x14_raw.push((link, strip_rev_attrs(&self.s[x.at..to])));
+    }
+}
+
+impl Rule {
+    fn new(e: &BytesStart, at: usize, x14: bool) -> Rule {
+        let kind = attr(e, "type").unwrap_or_default();
+        Rule {
+            head: Head::new(e, &kind),
+            at,
+            dxf: number(e, "dxfId"),
+            opts: CondOpts { stop: flag(e, "stopIfTrue", false), ..Default::default() },
+            formulas: Vec::new(),
+            in_formula: false,
+            colors: Vec::new(),
+            points: Vec::new(),
+            icons: None,
+            link: String::new(),
+            in_link: false,
+            ext: x14.then(|| ExtRule { id: attr(e, "id").unwrap_or_default(), kind, ..Default::default() }),
+        }
+    }
+
+    /// The start of an element inside the rule
+    fn child(&mut self, e: &BytesStart, n: &[u8], x14: bool) {
+        if let (Some(x), true) = (&mut self.ext, x14) {
+            x.child(e, n);
+        }
+        match n {
+            b"formula" => {
+                self.formulas.push(String::new());
+                self.in_formula = true;
+            }
+            b"id" if x14 => {
+                self.link.clear();
+                self.in_link = true;
+            }
+            b"dataBar" if !x14 => {
+                self.opts.min_len = number(e, "minLength");
+                self.opts.max_len = number(e, "maxLength");
+                self.opts.hide_value = !flag(e, "showValue", true);
+            }
+            b"iconSet" => {
+                self.icons = attr(e, "iconSet");
+                if !x14 {
+                    self.opts.hide_value = !flag(e, "showValue", true);
+                    self.opts.reverse = flag(e, "reverse", false);
+                    self.opts.not_percent = !flag(e, "percent", true);
+                }
+            }
+            b"cfvo" => {
+                let text = |k: &str| attr(e, k).unwrap_or_default();
+                self.points.push((text("type"), text("val"), attr(e, "gte").as_deref() != Some("0")));
+            }
+            // A theme colour is resolved when the theme is known (`resolve_theme_colours`)
+            b"color" => {
+                let theme = || attr(e, "theme").map(|t| format!("theme:{t}:{}", attr(e, "tint").unwrap_or_default()));
+                self.colors.extend(rgb_of(e).or_else(theme));
+            }
+            _ => {}
+        }
+    }
+
+    fn kind(&self) -> Option<CondKind> {
+        let first = || self.formulas.first().map(|f| f.trim()).filter(|f| !f.is_empty()).map(String::from);
+        match &self.head {
+            Head::Whole(k) => Some(k.clone()),
+            Head::Bar => Some(self.graded(CondKind::Bar(self.colors.first().cloned().unwrap_or_else(|| "638EC6".into())))),
+            Head::Scale => match self.colors.as_slice() {
+                [lo, hi] => Some(self.graded(CondKind::Scale(lo.clone(), None, hi.clone()))),
+                [lo, m, hi] => Some(self.graded(CondKind::Scale(lo.clone(), Some(m.clone()), hi.clone()))),
+                _ => None,
+            },
+            // The points of the file are kept, so that a save does not change them
+            Head::Icons => Some(self.graded(CondKind::Icons(self.icons.clone().unwrap_or_else(|| "3TrafficLights1".into())))),
+            // The formula is kept as written for the top left cell of the range. (Excel looks at no
+            // second one)
+            Head::Formula => first().map(CondKind::Formula),
+            Head::Compare(op) => {
+                let nums: Vec<f64> = self.formulas.iter().filter_map(|t| t.trim().parse().ok()).collect();
+                match (CondOp::from_xlsx(op), nums.as_slice()) {
+                    (Some(op), [v, ..]) => Some(CondKind::Cmp(op, *v)),
+                    // The operand is no plain number: a text or a reference
+                    (Some(op), []) => first().map(|f| CondKind::Cell(op, f)),
+                    (None, [lo, hi]) if op == "between" || op == "notBetween" => Some(CondKind::Between(*lo, *hi, op == "notBetween")),
+                    _ => None,
+                }
+            }
+            Head::Other => None,
+        }
+    }
+
+    /// The points (`cfvo`) of a bar or a scale, kept when they are not the defaults
+    fn graded(&self, k: CondKind) -> CondKind {
+        let point = |(t, v, gte): &(String, String, bool)| {
+            let kind = CondVoKind::from_xlsx(t)?;
+            let val = if matches!(kind, CondVoKind::Min | CondVoKind::Max) { String::new() } else { v.clone() };
+            Some(CondVo { kind, val, gte: *gte })
+        };
+        match self.points.iter().map(point).collect::<Option<Vec<CondVo>>>() {
+            Some(v) => k.with_vos(v),
+            None => k,
+        }
+    }
+}
+
+impl Head {
+    fn new(e: &BytesStart, kind: &str) -> Head {
+        let is = |k: &str, v: &str| attr(e, k).as_deref() == Some(v);
+        let text = || attr_un(e, "text").unwrap_or_default();
+        Head::Whole(match kind {
+            "cellIs" => return Head::Compare(attr(e, "operator").unwrap_or_default()),
+            "dataBar" => return Head::Bar,
+            "colorScale" => return Head::Scale,
+            "iconSet" => return Head::Icons,
+            "expression" => return Head::Formula,
+            "containsText" => CondKind::Text(attr(e, "text").unwrap_or_default()),
+            "duplicateValues" => CondKind::Dup(false),
+            "uniqueValues" => CondKind::Dup(true),
+            "top10" => {
+                let (n, bottom) = (number(e, "rank").unwrap_or(10), is("bottom", "1"));
+                if is("percent", "1") { CondKind::More(CondMore::TopPercent(n, bottom)) } else { CondKind::Top(n, bottom) }
+            }
+            "aboveAverage" => {
+                let (below, equal) = (is("aboveAverage", "0"), is("equalAverage", "1"));
+                match number::<u32>(e, "stdDev").unwrap_or(0).min(3) as _ {
+                    0 if !equal => CondKind::Avg(below),
+                    std => CondKind::More(CondMore::AvgEx { below, equal, std }),
+                }
+            }
+            "beginsWith" => CondKind::More(CondMore::Begins(text())),
+            "endsWith" => CondKind::More(CondMore::Ends(text())),
+            "notContainsText" => CondKind::More(CondMore::NotContains(text())),
+            "containsBlanks" | "notContainsBlanks" => CondKind::More(CondMore::Blanks(kind == "containsBlanks")),
+            "containsErrors" | "notContainsErrors" => CondKind::More(CondMore::Errors(kind == "containsErrors")),
+            "timePeriod" => match attr(e, "timePeriod").and_then(|v| CondPeriod::from_xlsx(&v)) {
+                Some(p) => CondKind::More(CondMore::Period(p)),
+                None => return Head::Other,
+            },
+            _ => return Head::Other,
+        })
+    }
+}
+
+impl ExtRule {
+    fn child(&mut self, e: &BytesStart, n: &[u8]) {
+        let bar = &mut self.bar;
+        let one_of = |k: &str, list: [&str; 2]| attr(e, k).filter(|v| list.contains(&v.as_str()));
+        match n {
+            b"dataBar" => {
+                self.min_len = Some(number(e, "minLength").unwrap_or(0));
+                self.max_len = Some(number(e, "maxLength").unwrap_or(100));
+                bar.solid = !flag(e, "gradient", true);
+                bar.border = flag(e, "border", false);
+                bar.neg_same_fill = flag(e, "negativeBarColorSameAsPositive", false);
+                bar.neg_border_own = !flag(e, "negativeBarBorderColorSameAsPositive", true);
+                bar.axis = one_of("axisPosition", ["middle", "none"]);
+                bar.direction = one_of("direction", ["leftToRight", "rightToLeft"]);
+            }
+            b"borderColor" => bar.border_color = rgb_of(e),
+            b"negativeFillColor" => bar.neg_fill = rgb_of(e),
+            b"negativeBorderColor" => bar.neg_border_color = rgb_of(e),
+            b"axisColor" => bar.axis_color = rgb_of(e),
+            // Icons of one's own choice for an icon set: not kept
+            _ => {}
+        }
+    }
+}
