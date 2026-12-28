@@ -2921,7 +2921,7 @@ mod tests {
     #[test]
     fn a_continuous_section_that_restarts_numbers_the_page_it_starts_in() {
         use typeset::{Block, NoteNumFmt, PageSetup, Paragraph, Run, SectionHf};
-        let (fam, _) = font::for_document(None).unwrap();
+        let fam = font::default_generic("ja", font::Generic::SansSerif).unwrap();
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
         let page = |fmt: NoteNumFmt| PageSetup {
@@ -6006,20 +6006,13 @@ mod doc_pdf_tests {
     /// 同じ文書は明朝で出るので、**同じ文書が形式で違う顔**になっていました。
     #[test]
     fn the_body_is_set_in_a_serif_face() {
-        let _lock = typeset::font::lang_lock();
-        typeset::font::set_default_language("ja");
-        let doc = typeset::adoc::parse("= 見本\n\n本文です。\n").expect("読めない");
-        let (_sheet, _page, bytes) =
-            crate::doc_to_sheet(&doc, None).expect("組めない");
-        let serif = typeset::font::default_generic("ja", typeset::font::Generic::Serif)
-            .expect("この機械に明朝がありません");
-        let hoshii = typeset::font::load(serif).expect("読めない");
-        assert_eq!(
-            bytes.len(),
-            hoshii.len(),
-            "本文が明朝で組まれていません(選ばれたのは {} ではない何か)",
-            serif.name
-        );
+        // In the language the tests run in. It was set to Japanese here, which reached the tests that
+        // ran beside this one: on an English machine a face that they resolve twice came out as two
+        let doc = typeset::adoc::parse("= 見本\n\n本文です。\n").expect("not read");
+        let (_, laid, _) = crate::doc_laid(&doc, None).expect("no layout");
+        let family = &laid.family;
+        assert_eq!(typeset::font::read_generic(family), Some(typeset::font::Generic::Serif), "{family}");
+        assert!(typeset::font::resolve(family).is_some_and(|f| f.japanese), "{family}");
     }
 
     /// 空の文書でも落ちない(紙が1枚出る)

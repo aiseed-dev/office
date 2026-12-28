@@ -5097,7 +5097,7 @@ mod zukei_tests {
     #[test]
     fn a_bold_hash_is_wider_than_a_regular_one() {
         let hashes = |bold: bool| -> usize {
-            let basis = book::ColBasis::default().excel_print("游ゴシック", 0.5562 * 11.0);
+            let basis = book::ColBasis::new(book::Platform::Windows, 0.5562 * 11.0).excel_print("游ゴシック", 0.5562 * 11.0);
             let mut g = Grid { name: "見本".into(), ..Default::default() };
             g.set_col_xlsx(0, 10.0, &basis);
             let mut fmt = book::CellFormat::default();
