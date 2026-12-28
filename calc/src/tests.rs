@@ -390,6 +390,14 @@ mod size_grip_tests {
             this.sheet_mut().row_height.insert(2, 30.0);
             assert!((this.row_px(0) - 18.0).abs() < 1e-3, "既定の高さを使っていない: {}", this.row_px(0));
             assert!((this.row_px(2) - 40.0).abs() < 1e-3, "30pt の行が 40px でない: {}", this.row_px(2));
+            // Whole pixels, as GPUI draws the rows: 28pt is 37.33 pixels
+            this.sheet_mut().row_height.insert(3, 28.0);
+            this.sheet_mut().row_height.insert(4, 0.0);
+            this.sheet_mut().row_height.insert(5, 0.2);
+            assert_eq!([3, 4, 5].map(|r| this.row_px(r)), [37.0, 0.0, 1.0]);
+            this.zoom = 1.1;
+            assert!((0..8).all(|c| this.col_px(c).fract() == 0.0));
+            this.zoom = 1.0;
             // A sheet that names no default takes Excel's 18.75pt
             this.sheet_mut().default_row_height = None;
             assert!((this.row_px(0) - 25.0).abs() < 1e-3, "18.75pt の行が 25px でない: {}", this.row_px(0));

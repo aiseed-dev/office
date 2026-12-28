@@ -237,7 +237,9 @@ def call(app, cmd, **kw):
     req.update(kw)
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(10.0)
+        # The app answers when the work is done; a large file takes long. An app that hangs says
+        # so after 5 seconds
+        s.settimeout(120.0)
         s.connect(sock_path(app))
     except OSError as e:
         raise OfficeworkError(

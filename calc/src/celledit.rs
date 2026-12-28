@@ -721,7 +721,9 @@ impl Calc {
         let top = match f.valign {
             book::VAlign::Top | book::VAlign::Distribute => pad,
             book::VAlign::Middle => ((h - content_h) / 2.0).max(pad),
-            book::VAlign::Bottom => (h - content_h - pad).max(pad),
+            // The place the text has when it is not edited
+            // (over the grid line, a pixel)
+            book::VAlign::Bottom => (h - content_h - self.zoom - 1.0).max(0.0),
         };
         let fill = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
         let ink = f.color.as_deref().map(hex).unwrap_or(AUTO_CELL_TEXT);

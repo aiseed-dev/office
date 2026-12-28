@@ -327,12 +327,13 @@ impl Calc {
                         .w(px(wd)).h(px(rh))
                         .px(px(2.0 * self.zoom)).flex()
                         .text_size(px(size))
+                        .line_height(px(self.cell_line_px(f).min(rh - self.zoom)))
                         .font_family(self.font_name.clone())
                         .whitespace_nowrap().overflow_hidden();
                     match f.valign {
                         book::VAlign::Top => d = d.items_start(),
                         book::VAlign::Middle => d = d.items_center(),
-                        book::VAlign::Bottom => d = d.items_end(),
+                        book::VAlign::Bottom => d = d.items_end().pb(px(self.zoom)),
                         // 縦の均等割付は**今のところ上揃えで描く**(sheet 側の
                         // 覚え書きの通り)。持つ値は distributed のまま
                         book::VAlign::Distribute => d = d.items_start(),
@@ -757,14 +758,31 @@ impl Calc {
                 }
                 // How far the bottom and right bars move out to cover the grid line
                 let (shift_r, shift_b) = (if grid_r { -1.0 } else { 0.0 }, if grid_b { -1.0 } else { 0.0 });
+                // The top left corner of a box that begins at the cell below and to the right lies on
+                // the grid lines of this cell
+                if grid_r && grid_b && !eb.right.on && !eb.bottom.on && vis_cols.contains(&(c + 1)) && visible.contains(&(r + 1)) {
+                    let (diag, _) = self.edge_look(Pos::new(r + 1, c + 1), &cond_prep);
+                    let (across, down) = (heavier_edge(bl_r.bottom, diag.top), heavier_edge(bl_b.right, diag.left));
+                    if across.on && down.on {
+                        d = d.relative().child(div().absolute().right(px(-1.0)).bottom(px(-1.0)).w(px(1.0)).h(px(1.0))
+                            .bg(across.color.map(rgb).unwrap_or(rgb(0x1B1B1B))));
+                    }
+                }
                 if eb.any() && in_merge.is_none() {
                     d = d.relative();
+                    // A line runs over the grid line at its end, so that the lines of neighbours touch
                     let edge_bars = |e: book::Edge, horiz: bool, start: bool, off: f32| {
-                        let place = |b: gpui::Div| match (horiz, start) {
-                            (true, true) => b.left(px(0.0)).top(px(off)),
-                            (true, false) => b.left(px(0.0)).bottom(px(off)),
-                            (false, true) => b.top(px(0.0)).left(px(off)),
-                            (false, false) => b.top(px(0.0)).right(px(off)),
+                        let place = |b: gpui::Div| {
+                            let b = match horiz {
+                                true => b.w_auto().left(px(0.0)).right(px(shift_r)),
+                                false => b.h_auto().top(px(0.0)).bottom(px(shift_b)),
+                            };
+                            match (horiz, start) {
+                                (true, true) => b.top(px(off)),
+                                (true, false) => b.bottom(px(off)),
+                                (false, true) => b.left(px(off)),
+                                (false, false) => b.right(px(off)),
+                            }
                         };
                         e.on.then(|| place(crate::view::edge_line(e, horiz)))
                     };
@@ -816,11 +834,16 @@ impl Calc {
                             .border_2().border_color(chrome.accent),
                     );
                 }
-                // 縦の揃え(既定は下 = xlsx の既定)
+                // A line of the cell is as high as on paper. With the taller line of the window the text
+                // stood 3 to 4 px too high in a low row, and Japanese touched the upper edge
+                d = d.line_height(px(self.cell_line_px(&f).min(rh - self.zoom)));
+                // The vertical alignment (the default is the bottom, as in xlsx)
                 match f.valign {
                     book::VAlign::Top => d = d.items_start(),
                     book::VAlign::Middle => d = d.items_center(),
-                    book::VAlign::Bottom => d = d.items_end(),
+                    // (superscript keeps its rise)
+                    book::VAlign::Bottom if f.superscript => d = d.items_end(),
+                    book::VAlign::Bottom => d = d.items_end().pb(px(self.zoom)),
                     book::VAlign::Distribute => d = d.items_start(),
                 }
                 if f.wrap {
@@ -855,8 +878,10 @@ impl Calc {
                 }
                 // The indentation, as on paper: at the right of right-aligned text, on both sides of
                 // distributed text (Euro-Office's `_getCellTextMetrics` too)
+                // It never takes more than the column has: a padding wider than the box widens the box
+                let mut step = px(0.0);
                 if f.indent > 0 && !(is_num && f.align == HAlign::General) {
-                    let step = self.indent_px(&f);
+                    step = self.indent_px(&f).min(px((self.col_px(c) - 1.0 - 4.0 * self.zoom).max(0.0)));
                     d = match f.align {
                         HAlign::Right => d.pr(step),
                         HAlign::Distribute => d.px(step),
@@ -920,7 +945,7 @@ impl Calc {
                 // the cell, where the box would cut off its left end (the `¥`
                 // of `¥640,200`)
                 let shown = match &v {
-                    Value::Number(n) if !typing && !self.show_formulas && !f.wrap && !f.shrink
+                    Value::Number(n) if !typing && !self.show_formulas && !(f.wrap && shown.contains('\n')) && !f.shrink
                         && f.rotation.map_or(true, |r| r == 0)
                         && !shown.is_empty() && !spill_from.contains(&p) =>
                     {
@@ -935,6 +960,8 @@ impl Calc {
                     self.input.text(), shown);
                 // はみ出しで描くセルは、ここでは文字を出さない(二重描き防止)。
                 // 折り返しの無いセルは改行を畳んで1行にする(発注者 2026-08-06)
+                // The width a wrapped text has
+                let wrap_w = self.col_px(c) - 4.0 * self.zoom - if f.align == HAlign::Center { 0.0 } else { f32::from(step) };
                 let shown = if spill_from.contains(&p)
                     // A bar or an icon set that shows no value; the cell being edited shows its text
                     || (ck.hide_value && !typing)
@@ -984,14 +1011,14 @@ impl Calc {
                 {
                     // Rich text: each run in its own look on top of the cell's
                     row = if f.wrap {
-                        let blk = self.wrap_block(window, &f, italic, &shown, rs, self.col_px(c) - 4.0 * self.zoom, is_num);
+                        let blk = self.wrap_block(window, &f, italic, &shown, rs, wrap_w, is_num);
                         row.child(d.justify_start().child(blk))
                     } else {
                         row.child(d.child(self.rich_body(rs, italic, self.eff_font(&f).as_deref())))
                     };
                 } else if f.wrap && !shown.is_empty() && !f.rtl_text {
                     // Wrapped text: broken and stepped as on paper
-                    let blk = self.wrap_block(window, &f, italic, &shown, &[], self.col_px(c) - 4.0 * self.zoom, is_num);
+                    let blk = self.wrap_block(window, &f, italic, &shown, &[], wrap_w, is_num);
                     row = row.child(d.justify_start().child(blk));
                 } else {
                     let spaced = book::format_spaced(&v, code, self.book.date1904).filter(|s| !self.show_formulas && s.joined() == shown);

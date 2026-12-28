@@ -1261,8 +1261,32 @@ fn target(h: &impl Host, o: &Jobj) -> Result<(usize, book::Pos, book::Pos), Stri
 // 使えるようにして」)。捌くのはアプリの主スレッドの仕事なので、そちらは
 // 各アプリに残します — gpui の型を持ち込まないためです。
 
-/// 受け口に来た1要求。答えは `reply` へ返します。
+static REQ_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// How long a request may wait for the main thread to take it
+#[cfg(unix)]
+const TAKEN_IN: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The answer to the request `id`. When the main thread has not taken it after `wait`, it is
+/// withdrawn and there is no answer: a request that was refused is not carried out later. One that
+/// was taken is waited for until it is done, which takes long for a large file.
+#[cfg(unix)]
+fn answer_of(queue: &Queue, id: u64, rx: &std::sync::mpsc::Receiver<String>, wait: std::time::Duration) -> Option<String> {
+    if let Ok(a) = rx.recv_timeout(wait) {
+        return Some(a);
+    }
+    let mut q = queue.lock().expect("socket queue lock");
+    if let Some(i) = q.iter().position(|r| r.id == id) {
+        q.remove(i);
+        return None;
+    }
+    drop(q);
+    rx.recv().ok()
+}
+
+/// One request that came to the socket. The answer goes to `reply`.
 pub struct Req {
+    id: u64,
     pub line: String,
     pub reply: std::sync::mpsc::Sender<String>,
     /// None: the request came from the app socket, where every command is allowed.
@@ -1392,8 +1416,9 @@ pub type Queue = std::sync::Arc<std::sync::Mutex<Vec<Req>>>;
 /// 2枚目を開いたときに**窓がもう1つ立つ**と、その形が崩れます。
 /// 開いている本体に渡して、タブとして開くのが正しい姿です。
 ///
-/// 待つのは 500 ミリ秒までです。相手が居るのに黙っている(固まっている)
-/// ときに、こちらまで止まらないためです。
+/// The app answers when the file is open, which can take seconds. An app that hangs answers
+/// after [`TAKEN_IN`] that it does not take the request. With a wait of half a second (before
+/// 2026-12-28) a large file was opened in a second window as well.
 #[cfg(unix)]
 pub fn ask(app: &str, line: &str) -> Option<String> {
     use std::io::{BufRead as _, Write as _};
@@ -1403,7 +1428,7 @@ pub fn ask(app: &str, line: &str) -> Option<String> {
         sock_dir_is_private(path.parent()?).ok()?;
     }
     let mut c = std::os::unix::net::UnixStream::connect(path).ok()?;
-    let wait_for = Some(std::time::Duration::from_millis(500));
+    let wait_for = Some(std::time::Duration::from_secs(60));
     let _ = c.set_read_timeout(wait_for);
     let _ = c.set_write_timeout(wait_for);
     c.write_all(line.as_bytes()).ok()?;
@@ -1523,11 +1548,10 @@ fn serve_connection(
                 break;
             }
             let (tx, rx) = std::sync::mpsc::channel();
-            queue.lock().expect("socket queue lock").push(Req { line, reply: tx, scope: scope.clone() });
-            // Wait for the main thread to handle it (give up after 5 seconds)
-            let resp = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| {
-                format!("{{\"err\":\"{app} does not answer (busy, or closing)\"}}")
-            });
+            let id = REQ_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            queue.lock().expect("socket queue lock").push(Req { id, line, reply: tx, scope: scope.clone() });
+            let resp = answer_of(&queue, id, &rx, TAKEN_IN)
+                .unwrap_or_else(|| format!("{{\"err\":\"{app} does not answer (busy, or closing)\"}}"));
             if w.write_all(resp.as_bytes()).is_err() {
                 break;
             }
@@ -2120,6 +2144,30 @@ mod macro_sock_tests {
         let n = std::io::BufReader::new(held).read_line(&mut late).unwrap_or(0);
         assert_eq!(n, 0, "a request after the end of the run was answered: {late}");
         assert!(queue().lock().unwrap().is_empty());
+    }
+
+    /// A request that nobody took is withdrawn; one that was taken is waited for
+    #[cfg(unix)]
+    #[test]
+    fn a_request_is_withdrawn_or_waited_for() {
+        let ms = std::time::Duration::from_millis;
+        let own: Queue = Default::default();
+        let put = |id| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            own.lock().unwrap().push(Req { id, line: String::new(), reply: tx, scope: None });
+            rx
+        };
+        let (_kept, rx) = (put(1), put(2));
+        assert_eq!(answer_of(&own, 2, &rx, ms(1)), None);
+        assert_eq!(own.lock().unwrap().iter().map(|r| r.id).collect::<Vec<_>>(), [1]);
+        let rx = put(3);
+        let taken = own.lock().unwrap().pop().unwrap();
+        let slow = std::thread::spawn(move || {
+            std::thread::sleep(ms(50));
+            taken.reply.send("done".into()).unwrap();
+        });
+        assert_eq!(answer_of(&own, 3, &rx, ms(1)).as_deref(), Some("done"));
+        slow.join().unwrap();
     }
 
     /// A socket serves a limited number of connections, and one that ended makes room again

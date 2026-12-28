@@ -191,3 +191,17 @@ fn a_filled_form_row_is_as_tall_as_its_drawn_lines() {
         assert!(got >= want && got <= want + 3.0, "{n} lines drawn: row {got}pt, lines take {want}pt");
     }
 }
+
+/// A number that wraps is not broken over lines: where it does not fit it is shown as `#`
+#[test]
+fn a_number_in_a_wrapping_cell_is_not_broken() {
+    let wrapped = |format: &str, width: f32| {
+        let mut sh = sheet("", width);
+        let fmt = CellFormat { wrap: true, number_format: Some(format.into()), ..Default::default() };
+        sh.set(Pos::new(0, 0), Cell { formula: None, value: Value::Number(46_384.0), fmt });
+        drawn(&sh).concat()
+    };
+    assert_eq!(wrapped("yyyy\"年\"m\"月\"", 20.0), "2026年12月");
+    let narrow = wrapped("yyyy\"年\"m\"月\"", 5.0);
+    assert!(!narrow.is_empty() && narrow.chars().all(|c| c == '#'), "{narrow}");
+}

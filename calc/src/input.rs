@@ -23,9 +23,9 @@ impl Calc {
     }
 
     /// The width of a column on screen: its millimetres at 96 dpi, the same
-    /// width the print gives it
+    /// width the print gives it, in whole pixels (see [`Self::row_px`])
     pub(crate) fn col_px(&self, c: u32) -> f32 {
-        self.sheet().col_haba_mm(c, &self.book.col_basis) * PX_PER_MM * self.zoom
+        crate::state::whole_px(self.sheet().col_haba_mm(c, &self.book.col_basis) * PX_PER_MM * self.zoom)
     }
 
     /// 列の左端(見出しの右から)

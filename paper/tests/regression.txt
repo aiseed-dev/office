@@ -15,5 +15,5 @@
 書体 Noto_Sans_CJK_JP/6908dfa817a13d89
 絵と透かし/字 d815409b2171fdd3
 絵と透かし/罫線 35f0459feb811a3f
-表計算/字 35e51e7dfca2a6d5
+表計算/字 feae1268bde7d4f3
 表計算/罫線 917abd286a8aa8d9

@@ -1057,8 +1057,10 @@ impl Slot<'_> {
                 *pt = (*pt * naka / iru).max(1.0);
             }
         }
-        // 折り返しの指定があるセルは、下の折り返しに任せます
-        if matches!(cell.value, Value::Number(_)) && !cell.fmt.wrap && !cell.fmt.shrink {
+        // A number is never broken over lines, also in a cell that wraps: Excel shows `#` there
+        // (its PDF of the template eb47068d, Excel 16, 2026-12-28). A line break written into
+        // the number format makes the lines
+        if matches!(cell.value, Value::Number(_)) && !(cell.fmt.wrap && shown.contains('\n')) && !cell.fmt.shrink {
             // **書式の無い数は、桁を減らして入れます**(2026-09-03)。
             // LibreOffice も Excel も、標準の書式では桁を落として入る形に
             // します。1.2cm の列で `=1/3` は `0.3333`、`=1/3*10000000` は

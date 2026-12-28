@@ -3804,15 +3804,13 @@ impl Calc {
     /// A row's height on screen. It is the height the file gives the row,
     /// else the sheet's default (`sheetFormatPr@defaultRowHeight`), else
     /// `book::DEFAULT_ROW_PT`, at `PX_PER_PT` like the text and the columns.
-    /// Before 2026-10-15 a row without a height was 24 pixels whatever the
-    /// sheet said
+    ///
+    /// Whole pixels, as in Excel: GPUI draws each row in whole pixels, so with fractions the merged
+    /// cells, the pictures and the place of a click moved away from the rows, more with each row
     pub(crate) fn row_px(&self, r: u32) -> f32 {
         let sh = self.sheet();
-        sh.row_height.get(&r).copied()
-            .or(sh.default_row_height)
-            .unwrap_or(book::DEFAULT_ROW_PT)
-            * PX_PER_PT
-            * self.zoom
+        let pt = sh.row_height.get(&r).copied().or(sh.default_row_height).unwrap_or(book::DEFAULT_ROW_PT);
+        whole_px(pt * PX_PER_PT * self.zoom)
     }
 }
 
@@ -3924,4 +3922,9 @@ fn charts_back(back: &mut book::Sheet, now: &book::Sheet) {
         c.moved |= n.moved || c.at != n.at || c.off != n.off || c.to != n.to;
         c.sized |= n.sized || c.size != n.size || c.to != n.to;
     }
+}
+
+/// A height or a width in whole pixels; only a hidden row or column has none
+pub(crate) fn whole_px(v: f32) -> f32 {
+    if v > 0.0 { v.round().max(1.0) } else { 0.0 }
 }

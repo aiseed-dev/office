@@ -1333,7 +1333,6 @@ impl Render for Calc {
                    .child({
                    pane_base
                    .child(grid)
-                   .children(scroll_bars)
                    .children(merge_overlays)
                    .children(fill_handle_overlay)
                    .children(pivot_frames)
@@ -1528,6 +1527,8 @@ impl Render for Calc {
                        keyed.sort_by_key(|(k, _)| *k);
                        keyed.into_iter().map(|(_, el)| el).collect::<Vec<_>>()
                    })
+                   // Over the merged cells, the pictures and the shapes, which can reach under them
+                   .children(scroll_bars)
                    .child(InputSink { view: me })
                    .children(shape_frame)
                    .children(rshape_frame)

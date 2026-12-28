@@ -402,7 +402,8 @@ impl Calc {
                     .bg(bgv)
                     .px(px(2.0 * self.zoom)).flex().overflow_hidden()
                     .font_family(self.font_name.clone())
-                    .text_size(px(cell_font_px(f.size_c, self.zoom)));
+                    .text_size(px(cell_font_px(f.size_c, self.zoom)))
+                    .line_height(px(self.cell_line_px(&f)));
                 if let Some(pt) = pat {
                     // A pattern lies over the fill and under the text
                     d = d.child(div().absolute().inset_0().bg(pt));
@@ -413,7 +414,7 @@ impl Calc {
                 match f.valign {
                     book::VAlign::Top => d = d.items_start(),
                     book::VAlign::Middle => d = d.items_center(),
-                    book::VAlign::Bottom => d = d.items_end(),
+                    book::VAlign::Bottom => d = d.items_end().pb(px(self.zoom)),
                     book::VAlign::Distribute => d = d.items_start(),
                 }
                 // A moment with a zone is a date and time: right-aligned like a
@@ -431,14 +432,19 @@ impl Calc {
                     HAlign::General if is_num => d.justify_end(),
                     HAlign::General => d.justify_start(),
                 };
+                let mut wrap_w = x1 - x0 - 4.0 * self.zoom;
                 if f.indent > 0 {
+                    let step = self.indent_px(&f).min(px((wrap_w - 1.0).max(0.0)));
                     d = match f.align {
-                        HAlign::Right => d.pr(self.indent_px(&f)),
-                        HAlign::Distribute => d.px(self.indent_px(&f)),
-                        HAlign::Left => d.pl(self.indent_px(&f)),
-                        HAlign::General if !is_num => d.pl(self.indent_px(&f)),
+                        HAlign::Right => d.pr(step),
+                        HAlign::Distribute => d.px(step),
+                        HAlign::Left => d.pl(step),
+                        HAlign::General if !is_num => d.pl(step),
                         _ => d,
                     };
+                    if matches!(f.align, HAlign::Right | HAlign::Left) || f.align == HAlign::General && !is_num {
+                        wrap_w -= f32::from(step);
+                    }
                 }
                 if f.bold { d = d.font_weight(gpui::FontWeight::BOLD); }
                 if f.italic { d = d.italic(); }
@@ -499,6 +505,12 @@ impl Calc {
                     out.push(d.children(kids).into_any_element());
                 } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
                     let blk = self.spread_block(window, &f, f.italic, &shown, x1 - x0 - 4.0 * self.zoom);
+                    out.push(d.justify_start().child(blk).into_any_element());
+                } else if f.wrap && !shown.is_empty() {
+                    // Broken and stepped as on paper, as in a single cell
+                    let runs = self.sheet().rich_runs.get(&a).map_or(&[][..], |rs| &rs[..]);
+                    let same = runs.iter().map(|r| r.text.as_str()).collect::<String>() == shown;
+                    let blk = self.wrap_block(window, &f, f.italic, &shown, if same { runs } else { &[] }, wrap_w, is_num);
                     out.push(d.justify_start().child(blk).into_any_element());
                 } else if let Some(s) = book::format_spaced(&v, f.number_format.as_deref(), self.book.date1904).filter(|s| is_num && s.joined() == shown) {
                     out.push(d.child(crate::view_grid::spaced_text(&s, f.italic, self.eff_font(&f).as_deref())).into_any_element());
