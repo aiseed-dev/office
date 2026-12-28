@@ -14,8 +14,10 @@ mod body;
 mod headers;
 mod package;
 mod settings;
+mod shape_look;
 use body::{BodyReader, Given};
 use package::Package;
+use shape_look::shape_look_of;
 
 /// 読み書きで落ちた・触れなかったものの記録。
 /// 「読めたつもり」を防ぐための帳簿。
@@ -4545,7 +4547,7 @@ pub fn shape_has_picture_fill(a: &str) -> bool {
     a[i..e].contains("<a:blipFill")
 }
 
-/// 図形の見た目(形・塗り・線・回転・不透明度・影・中の文字)
+/// What a shape looks like: its kind, fill, line, rotation, opacity, shadow and the text in it
 ///
 /// A text box can hold drawings of its own. Their lines and fills are not the box's
 fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetShape> {
@@ -4599,356 +4601,6 @@ fn without_drawings_inside(a: &str) -> std::borrow::Cow<'_, str> {
     out.push_str(rest);
     out.push_str(&a[at + text.len()..]);
     std::borrow::Cow::Owned(out)
-}
-
-fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetShape> {
-    let mut sp = book::SheetShape { alpha: 1.0, line_w: 1.5, ..Default::default() };
-    // 形。prstGeom の名前、無ければ点で作る形
-    sp.kind = match a.find("<a:prstGeom prst=\"") {
-        Some(i) => {
-            let s2 = i + 18;
-            let e = a[s2..].find('"')? + s2;
-            a[s2..e].to_string()
-        }
-        None if a.contains("<a:custGeom") => "path".into(),
-        None => return None,
-    };
-    if sp.kind == "path" {
-        sp.points = book::freeform::points_of(a);
-    }
-    // 調整値(prstGeom の avLst)。大かっこの曲がりなど、形のつまみ。
-    // custGeom の gdLst と混ざらないよう、avLst の中だけを見る
-    if sp.kind != "path" {
-        if let Some(i) = a.find("<a:avLst>") {
-            let end = a[i..].find("</a:avLst>").map(|e| i + e).unwrap_or(a.len());
-            let mut at = i;
-            while let Some(j) = a[at..end].find("<a:gd name=\"") {
-                let s2 = at + j + 12;
-                let Some(ne) = a[s2..end].find('"').map(|e| s2 + e) else { break };
-                let name = a[s2..ne].to_string();
-                if let Some(k) = a[ne..end].find("fmla=\"val ") {
-                    let vs = ne + k + 10;
-                    if let Some(ve) = a[vs..end].find('"').map(|e| vs + e) {
-                        if let Ok(v) = a[vs..ve].trim().parse::<f32>() {
-                            sp.adj.push((name, v));
-                        }
-                    }
-                }
-                at = ne;
-            }
-        }
-    }
-    // 塗りと線の色。**この図形の中の最初の物だけ**を見ます。
-    //
-    // 色は `srgbClr` で直に書いてあるとは限りません。テーマの名前
-    // (`schemeClr`)と濃さの修飾(`lumMod` など)で書いてある方が普通です。
-    // 解くのは [`crate::theme::dml_colour`] で、文書のテーマの配色を渡します
-    let colour = |from: &str| -> Option<String> {
-        let i = a.find(from)? + from.len();
-        // その欄の終わりまで(影の色を線の色と読まないため)
-        let end_at = a[i..]
-            .find(if from.starts_with("<a:ln") { "</a:ln>" } else { "</a:solidFill>" })
-            .map(|e| i + e + 7)
-            .unwrap_or(a.len());
-        crate::theme::dml_colour(&a[i..end_at], palette)
-    };
-    // **塗らないと言っている図形は塗りません**(`<a:noFill/>`)。
-    //
-    // 空要素は `<a:noFill />` と間を空けて書かれることもあります。片方しか
-    // 見ていなかったので、内閣府の様式(document_4.docx)の枠が塗り潰され、
-    // 紙が1枚まるごと濃い青になっていました(2026-09-03)。
-    //
-    // `<a:ln>` の中の色は**線の色**です。塗りとして読むと、線だけの図形が
-    // その色で塗り潰されます
-    let nofill = a.find("<a:noFill/>").or_else(|| a.find("<a:noFill />"));
-    let ln_at = a.find("<a:ln ").or_else(|| a.find("<a:ln>"));
-    let paint = match (nofill, ln_at) {
-        // 線より前の `noFill` は塗りの指定です
-        (Some(i), Some(j)) => i > j,
-        (Some(_), None) => false,
-        (None, _) => true,
-    };
-    sp.fill = match (paint, a.find("<a:solidFill>"), ln_at) {
-        (false, _, _) => None,
-        (true, Some(i), Some(j)) if i > j => None,
-        (true, Some(_), _) => colour("<a:solidFill>"),
-        (true, None, _) => None,
-    };
-    // `<a:ln>` may carry no attribute at all (a line of the theme's width).
-    // Looking only for `<a:ln ` missed the white edge Word draws round the
-    // plaques of the ticket template, and the theme's line came instead
-    // (2026-09-20)
-    sp.line = colour("<a:ln ").or_else(|| colour("<a:ln>"));
-    // **図形が自分で言わないときは、スタイルの参照を見ます**(2026-09-03)。
-    //
-    // `<wps:style>` の `<a:fillRef>` と `<a:lnRef>` は、テーマの書式の
-    // 並び(`a:fmtScheme`)の何番目かと、そこに差し込む色を持ちます。
-    // `idx="0"` は「無し」です。
-    //
-    // **うちは色だけを取ります。** 模型が持てるのは単色1つなので、
-    // テーマの並びがグラデーションでも、その参照色で塗ります。
-    // 明に `<a:noFill/>` と言っている図形は上で None になっていて、
-    // ここには来ません(規格でも `spPr` の指定がスタイルより強い)
-    let reference = |tag: &str| -> Option<String> {
-        let i = a.find(tag)?;
-        let head_at = a[i..].find('>').map(|e| i + e)?;
-        // idx="0" は「書式なし」
-        let idx = a[i..head_at].find("idx=\"").and_then(|j| {
-            let s2 = i + j + 5;
-            a[s2..].find('"').map(|e| a[s2..s2 + e].to_string())
-        });
-        if idx.as_deref() == Some("0") {
-            return None;
-        }
-        let end_tag = format!("</{}>", tag[1..].trim_end_matches(' '));
-        let sue = a[head_at..].find(&end_tag).map(|e| head_at + e).unwrap_or(a.len());
-        crate::theme::dml_colour(&a[head_at..sue], palette)
-    };
-    // **A picture fill is a fill.** `a:blipFill` is one of the fill choices
-    // of a shape's `a:spPr` (ECMA-376 20.1.8.14), so the style's
-    // `a:fillRef` (20.1.4.1.24) must not colour the shape on top of it.
-    // Word's restaurant brochure fills a whole panel with a photo this way,
-    // and the accent colour behind `a:fillRef idx="1"` painted a third of
-    // the page orange (2026-09-21)
-    // A gradient fill is a fill too (20.1.8.33). `fill` gets one colour
-    // for anything that does not draw the gradient
-    if sp.fill.is_none() && paint {
-        if let Some(g) = gradient_fill(a, palette) {
-            sp.fill = gradient_colour(&g);
-            sp.fill_grad = Some(g);
-        }
-    }
-    if sp.fill.is_none() && paint && !shape_has_picture_fill(a) {
-        sp.fill = reference("<a:fillRef ");
-    }
-    // `<a:ln><a:noFill/></a:ln>` says no outline at all; the style's
-    // `a:lnRef` must not bring one back (the band of Word's resume
-    // template got a dark edge that way, 2026-09-19)
-    let no_line = ln_at
-        .map(|i| {
-            let e = a[i..].find("</a:ln>").map(|e| i + e).unwrap_or(a.len());
-            a[i..e].contains("<a:noFill")
-        })
-        .unwrap_or(false);
-    if no_line {
-        sp.line = None;
-    } else {
-        if sp.line.is_none() {
-            sp.line = reference("<a:lnRef ");
-        }
-        // **The width comes from the theme entry the reference names**
-        // (`a:lnRef idx` into `a:lnStyleLst`, counting from 1; ECMA-376
-        // 20.1.4.1.20). Word's business report 4e493df5 names `idx="2"`,
-        // whose entry says `w="12700"`, and Word strokes its full-page
-        // rectangle with 1pt where we drew the model's 1.5pt default
-        // (2026-09-21). It does so too when `a:ln` gives only the colour:
-        // the fold lines of Word's engagement card say `a:solidFill` and no
-        // `w`, name `idx="1"` (0.5pt), and were drawn 1.5pt (2026-10-16)
-        if sp.line.is_some() && !a.contains("<a:ln w=\"") {
-            let idx = a
-                .find("<a:lnRef ")
-                .and_then(|i| a[i..].find('>').map(|e| (i, i + e)))
-                .and_then(|(i, e)| a[i..e].find("idx=\"").map(|j| (i + j + 5, e)))
-                .and_then(|(v, e)| a[v..e].find('"').and_then(|x| a[v..v + x].parse::<usize>().ok()));
-            if let Some(w) = idx.filter(|n| *n >= 1).and_then(|n| lines.get(n - 1)) {
-                if *w > 0.0 {
-                    sp.line_w = *w;
-                }
-            }
-        }
-    }
-    if let Some(i) = ln_at.filter(|_| !no_line) {
-        sp.ends = book::ends::from_xml(&a[i..a[i..].find("</a:ln>").map_or(a.len(), |e| i + e)]);
-    }
-    // **線の種類**(`<a:prstDash val="dash"/>`)。無ければ実線
-    if let Some(i) = a.find("<a:prstDash val=\"") {
-        let s2 = i + 17;
-        if let Some(e) = a[s2..].find('"') {
-            let v = &a[s2..s2 + e];
-            if v != "solid" && !v.is_empty() {
-                sp.dash = Some(v.to_string());
-            }
-        }
-    }
-    if let Some(i) = a.find("<a:ln w=\"") {
-        let s2 = i + 9;
-        if let Some(e) = a[s2..].find('"') {
-            if let Ok(w) = a[s2..s2 + e].parse::<f32>() {
-                sp.line_w = w / 12_700.0;
-            }
-        }
-    }
-    // 不透明度・回転・反転・影
-    // The opacity of the shape is the one of its fill (`a:alpha` in the fill's
-    // colour); a gradient states its own per stop (`Gradient::alphas`), so the
-    // alpha of a stop must not become the shape's. A shape with no fill takes
-    // the one of its line
-    {
-        let fill_end = ln_at.unwrap_or(a.len());
-        let from_fill = if sp.fill_grad.is_some() {
-            None
-        } else if paint {
-            a[..fill_end].find("<a:solidFill>").and_then(|i| a[i..fill_end].find("<a:alpha val=\"").map(|j| i + j))
-        } else {
-            None
-        };
-        // The outline's own opacity: only inside `<a:ln>`, and not in its `a:extLst`
-        // (`a14:hiddenLine` is a fallback for consumers that lack the property).
-        let ln_end = ln_at.map(|i| {
-            let e = a[i..].find("</a:ln>").map(|e| i + e).unwrap_or(a.len());
-            a[i..e].find("<a:extLst").map(|x| i + x).unwrap_or(e)
-        });
-        let from_ln = ln_at.zip(ln_end).and_then(|(i, e)| a[i..e].find("<a:alpha val=\"").map(|j| i + j));
-        sp.line_alpha = Some(if no_line {
-            1.0
-        } else {
-            from_ln
-                .and_then(|i| {
-                    let s2 = i + 14;
-                    a[s2..].find('"').and_then(|e| a[s2..s2 + e].parse::<f32>().ok())
-                })
-                .map_or(1.0, |v| (v / 100_000.0).clamp(0.0, 1.0))
-        });
-        let from_line = if sp.fill.is_none() && !no_line { from_ln } else { None };
-        if let Some(i) = from_fill.or(from_line) {
-            let s2 = i + 14;
-            if let Some(e) = a[s2..].find('"') {
-                if let Ok(v) = a[s2..s2 + e].parse::<f32>() {
-                    sp.alpha = (v / 100_000.0).clamp(0.0, 1.0);
-                }
-            }
-        }
-    }
-    if let Some(i) = a.find("<a:xfrm rot=\"") {
-        let s2 = i + 13;
-        if let Some(e) = a[s2..].find('"') {
-            if let Ok(v) = a[s2..s2 + e].parse::<f32>() {
-                sp.rot = v / 60_000.0;
-            }
-        }
-    }
-    sp.flip_h = a.contains("flipH=\"1\"");
-    sp.flip_v = a.contains("flipV=\"1\"");
-    sp.shadow = a.contains("<a:outerShdw");
-    // 図形の中の文字
-    // **`<w:txbxContent>` の**後ろから**探します。** そのタグ自身が
-    // `<w:t` で始まるので、頭から探すと自分に当たり、タグごと字として
-    // 拾います(2026-08-29 に往復させて気づきました — 「往復」ではなく
-    // `<w:p><w:r><w:t …>往復` が入りました)
-    if let Some(i) = a.find("<w:txbxContent>").map(|i| i + "<w:txbxContent>".len()) {
-        let end_at = a[i..].find("</w:txbxContent>").map(|e| i + e).unwrap_or(a.len());
-        let inner_xml = &a[i..end_at];
-        let t = txbx_text(inner_xml);
-        // The paragraphs with their runs, when they spell the same text (21.1.2.2.6; 17.3.1.22,
-        // 17.3.2.25). Each run then carries its own look and the look of the whole is left to the
-        // paragraph style
-        let paras = txbx_paras(inner_xml, &t);
-        let rich = paras.is_some();
-        if !t.is_empty() {
-            sp.text = Some(t);
-        }
-        if let Some(p) = paras {
-            sp.set_paras(p);
-        }
-        // **箱の中の書き方も読みます**(2026-09-01 発注者)。前は字だけを
-        // 拾って `w:rPr` と `w:pPr` を捨てていたので、内閣府の調査票の
-        // 担当欄が 9pt の決め打ちで組まれ、行も詰まっていました。
-        //
-        // 字の大きさは最初の `w:sz`(1/2 pt)。言っていなければ `None` の
-        // ままで、描く側が文書の既定を当てます
-        if let Some(pt) = wide_paper(inner_xml, "<w:sz w:val=\"").filter(|_| !rich) {
-            sp.text_fmt.size_pt = Some(pt / 2.0);
-        }
-        // **太字と字の色**(`w:b` と `w:color`)。読まないと、箱の中の字が
-        // いつも黒の細字で出ます。Word の入場券の型紙の箱は `Date` を
-        // 名乗り、そのスタイルが太字と橙を言っています(2026-09-20)
-        if !rich && (inner_xml.contains("<w:b/>") || inner_xml.contains("<w:b ")) {
-            sp.text_fmt.bold = true;
-        }
-        if let Some(i) = inner_xml.find("<w:color ").filter(|_| !rich) {
-            let e = inner_xml[i..].find('>').map(|e| i + e).unwrap_or(inner_xml.len());
-            let v = attr_str(&inner_xml[i..e], "w:val");
-            if v.len() == 6 && v.chars().all(|c| c.is_ascii_hexdigit()) {
-                sp.text_fmt.color = Some(v);
-            }
-        }
-        // A colour in DrawingML form (`jo:colour`, made for a SmartArt's text): the theme decides it
-        if sp.text_fmt.color.is_none() {
-            if let Some(i) = inner_xml.find("<jo:iro>") {
-                let e = inner_xml[i..].find("</jo:iro>").map_or(inner_xml.len(), |e| i + e);
-                sp.text_fmt.color = crate::theme::dml_colour(&inner_xml[i + 8..e], palette);
-            }
-        }
-        // 段落の揃え(`w:jc`)。図形の `a:pPr@algn` と同じ働きです
-        if let Some(i) = inner_xml.find("<w:jc ").filter(|_| !rich) {
-            let e = inner_xml[i..].find('>').map(|e| i + e).unwrap_or(inner_xml.len());
-            sp.text_fmt.align = match attr_str(&inner_xml[i..e], "w:val").as_str() {
-                "center" => book::HAlign::Center,
-                "right" | "end" => book::HAlign::Right,
-                "both" => book::HAlign::Justify,
-                "distribute" => book::HAlign::Distribute,
-                _ => sp.text_fmt.align,
-            };
-        }
-        // 書体の名前。行送りとベースラインの位置がこれで決まります
-        if let Some(i) = inner_xml.find("<w:rFonts ").filter(|_| !rich) {
-            let e = inner_xml[i..].find('>').map(|e| i + e).unwrap_or(inner_xml.len());
-            for k in ["w:eastAsia", "w:ascii"] {
-                let v = attr_str(&inner_xml[i..e], k);
-                if !v.is_empty() {
-                    sp.text_fmt.font = Some(v);
-                    break;
-                }
-            }
-        }
-        // **箱の内側の余白**(`<wps:bodyPr lIns rIns tIns bIns>`。EMU)。読まないと
-        // どの箱も既定(左右 0.1 インチ)になり、岐阜の掲示は Word が左端から 15.2pt に
-        // 置く字を 7.2pt に置いていた(2026-09-09、Opus Mac の切り分け)
-        if let Some(i) = a.find("<wps:bodyPr") {
-            let e = a[i..].find('>').map(|e| i + e).unwrap_or(a.len());
-            let tag = &a[i..e];
-            let emu = |k: &str, defaults: f32| -> f32 {
-                attr_str(tag, k).parse::<f32>().map(|v| v / 36000.0).unwrap_or(defaults)
-            };
-            let (l0, r0, t0, b0) = sp.text_fmt.ins_mm;
-            sp.text_fmt.ins_mm = (emu("lIns", l0), emu("rIns", r0), emu("tIns", t0), emu("bIns", b0));
-            // Vertical anchoring (ECMA-376 21.1.2.1.1 bodyPr/@anchor, ST_TextAnchoringType
-            // 20.1.10.60): t (default), ctr, b. just and dist spread the lines over the
-            // height, which is not drawn; they stay at the top.
-            sp.text_fmt.anchor = match attr_str(tag, "anchor").as_str() {
-                "ctr" => book::TextAnchor::Middle,
-                "b" => book::TextAnchor::Bottom,
-                _ => book::TextAnchor::Top,
-            };
-            // Text direction (ECMA-376 20.1.10.83 ST_TextVerticalType): `eaVert` keeps East
-            // Asian characters upright in columns from right to left. Other vertical values are
-            // not read here (the DrawingML reader handles `vert` on its own).
-            if attr_str(tag, "vert") == "eaVert" {
-                sp.text_fmt.upright = true;
-            }
-        }
-        // 行の高さは最初の `w:spacing`。`exact` と `atLeast` は twip の
-        // 高さそのものです(`auto` は倍率なので、ここでは見ません)
-        // Character spacing is the first `w:spacing` that has a `w:val` (run properties)
-        for (j, _) in inner_xml.match_indices("<w:spacing ") {
-            let e = inner_xml[j..].find('>').map(|e| j + e).unwrap_or(inner_xml.len());
-            if let Ok(v) = attr_str(&inner_xml[j..e], "w:val").parse::<f32>() {
-                sp.text_fmt.char_pt = v / 20.0;
-                break;
-            }
-        }
-        if let Some(j) = inner_xml.find("<w:spacing ") {
-            let e = inner_xml[j..].find('>').map(|e| j + e).unwrap_or(inner_xml.len());
-            let tag = &inner_xml[j..e];
-            let rule = attr_str(tag, "w:lineRule");
-            if matches!(rule.as_str(), "exact" | "atLeast") {
-                if let Some(v) = attr_str(tag, "w:line").parse::<f32>().ok().filter(|v| *v > 0.0) {
-                    sp.text_fmt.line_pt = Some(v / 20.0);
-                }
-            }
-        }
-    }
-    Some(sp)
 }
 
 /// The gradient fill of a shape's own `spPr` (`a:gradFill`, ECMA-376
@@ -5093,8 +4745,8 @@ pub(super) fn attr_str(tag: &str, key: &str) -> String {
     }
 }
 
-/// `<w:sz w:val="22"/>` のような、数を1つ拾う。無ければ `None`
-fn wide_paper(inner_xml: &str, pat: &str) -> Option<f32> {
+/// The number behind `pat`, such as the one of `<w:sz w:val="22"/>`
+fn number_after(inner_xml: &str, pat: &str) -> Option<f32> {
     let i = inner_xml.find(pat)? + pat.len();
     let e = inner_xml[i..].find('"')? + i;
     inner_xml[i..e].parse().ok()
@@ -5171,7 +4823,7 @@ fn txbx_paras(inner_xml: &str, want: &str) -> Option<Vec<book::ShapePara>> {
                     r.color = Some(v);
                 }
             }
-            if let Some(pt) = wide_paper(rpr, "<w:sz w:val=\"") {
+            if let Some(pt) = number_after(rpr, "<w:sz w:val=\"") {
                 r.size_pt = Some(pt / 2.0);
             }
             if let Some(i) = rpr.find("<w:rFonts ") {

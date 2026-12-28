@@ -373,7 +373,7 @@ fn run_props(rp: &El) -> String {
         s.push_str("<w:b/>");
     }
     if let Some(f) = rk.iter().find(|k| k.name == "a:solidFill") {
-        s.push_str(&format!("<jo:iro>{}</jo:iro>", f.inner));
+        s.push_str(&format!("<jo:colour>{}</jo:colour>", f.inner));
     }
     if let Some(sz) = num(rp.head, "sz").filter(|v| *v > 0.0) {
         s.push_str(&format!("<w:sz w:val=\"{}\"/>", (sz / 50.0).round() as i64));
