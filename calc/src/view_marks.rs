@@ -346,11 +346,12 @@ impl Calc {
                 let cell_hold = self.shown_cell(a);
                 let cell = cell_hold.as_deref();
                 let mut f = cell.map(|x| x.fmt.clone()).unwrap_or_default();
-                if let Some(tl) = book::table_style::look_at(&self.sheet().tables, &self.book.theme, a) {
-                    tl.apply(&mut f);
-                }
+                book::table_style::dress(self.sheet(), &self.book.theme, &|n| self.book.cell_style(n), a, &mut f);
                 let v = cell.map(|x| x.value.clone()).unwrap_or(Value::Empty);
                 let mut shown = book::format_value(&v, f.number_format.as_deref(), self.book.date1904);
+                if self.sheet().hides_zero(&v) {
+                    shown.clear();
+                }
                 // 結合の上で編集中は、打ちかけを結合の枠の中に見せる(セルと同じ)
                 // (not while it is only selected: it shows its value until editing starts)
                 if self.cursor == a && (self.editing() || self.edit_armed) {

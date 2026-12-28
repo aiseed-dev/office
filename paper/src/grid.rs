@@ -228,6 +228,8 @@ pub struct PrintSetup {
     /// The workbook's theme colours (`Book::theme`; empty: the default), for
     /// the colours of a built-in table style (`book::table_style`)
     pub theme: Vec<String>,
+    /// The cell styles (`Book::cell_style_list`), to tell what a cell in a table has from its style
+    pub cell_styles: Vec<(String, book::CellFormat)>,
     /// The name of the workbook's default font (empty: it names none), for
     /// what Excel would set a cell without a font in
     pub default_font: String,
@@ -3349,6 +3351,24 @@ mod tests {
         );
     }
 
+    /// A sheet that does not show zeros prints none either
+    #[test]
+    fn a_hidden_zero_is_not_printed() {
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
+        let mut s = Grid { name: "zeros".into(), ..Default::default() };
+        for (r, v) in [0.0, 7.0].into_iter().enumerate() {
+            s.set(Pos::new(r as u32, 0), Cell { formula: None, value: Value::Number(v), fmt: Default::default() });
+        }
+        let texts = |s: &Grid| -> String {
+            let (leaves, _) = sheet_leaves_font(s, &data, Paper::default(), &PrintSetup::default());
+            leaves[0].pieces.iter().map(|p| p.text.as_str()).filter(|t| matches!(*t, "0" | "7")).collect()
+        };
+        assert_eq!(texts(&s), "07");
+        s.view_extra.push(("showZeros".into(), "0".into()));
+        assert_eq!(texts(&s), "7");
+    }
+
     /// An icon set prints its icons: one polygon group per cell, in the colour of its level,
     /// inside the cell; with showValue="0" the number is not printed but the icon is.
     #[test]
@@ -3513,7 +3533,7 @@ mod tests {
             areas: vec![(Pos::new(0, 0), Pos::new(2, 0))],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(),
             default_font: String::new(),
             as_libreoffice: false,
         });
@@ -3525,7 +3545,7 @@ mod tests {
             ],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(),
             default_font: String::new(),
             as_libreoffice: false,
         });
@@ -3664,7 +3684,7 @@ mod print_setup_tests {
             areas: vec![(Pos::new(0, 0), Pos::new(4, 0))],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(),
             default_font: String::new(),
             as_libreoffice: false,
         };
@@ -3680,11 +3700,11 @@ mod print_setup_tests {
         let s = long_sheet();
         let mut narrow = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(),
-            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 10.0, 10.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), default_font: String::new(), as_libreoffice: false },
+            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 10.0, 10.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), default_font: String::new(), as_libreoffice: false },
             &mut narrow).unwrap();
         let mut wide = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(),
-            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 100.0, 100.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), default_font: String::new(), as_libreoffice: false },
+            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 100.0, 100.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), default_font: String::new(), as_libreoffice: false },
             &mut wide).unwrap();
         assert!(pages(&wide) > pages(&narrow), "余白が紙の枚数に効いていない");
     }

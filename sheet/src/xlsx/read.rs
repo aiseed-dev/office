@@ -13,6 +13,7 @@ use super::write::{esc, split_defined, SID_ATTR};
 
 mod book_parts;
 mod cond;
+mod table_styles;
 mod drawing;
 mod sheet_body;
 mod sheet_files;
@@ -1026,6 +1027,7 @@ pub(super) fn parse_table(xml: &str) -> Option<book::TableDef> {
         last_col: on("showLastColumn"),
         filter: xml.contains("<autoFilter"),
         total_keep: Vec::new(),
+        own_style: None,
         col_names: Vec::new(),
     })
     .map(|mut t| {
@@ -2294,6 +2296,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
     let mut default_font: Option<(String, f32)> = None;
     let mut styles: Vec<book::CellFormat> = Vec::new();
     let mut dxfs: Vec<book::CondLook> = Vec::new();
+    let mut table_styles = Vec::new();
     // テーマの色(styles より先に読む — 色を解くのに要る)
     let theme_minor: Option<String>;
     let theme_colors: Vec<String> = {
@@ -2317,6 +2320,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         // **ブックの標準の書体。** 列幅をミリに直すのに要ります(2026-08-31)
         default_font = crate::xlsx::styles::default_font(&s);
         dxfs = parse_dxfs(&s, &theme_colors);
+        table_styles = table_styles::own(&s, &dxfs, &theme_colors);
         // 名前付きセルスタイル(「見出し 1」など)。マークダウンの見出しの
         // 書式はここから引く — 型紙に定義しておけば全ブックに効く
         named_styles = crate::xlsx::styles::parse_named(&s, &theme_colors);
@@ -2446,7 +2450,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         sheet_xml::scenarios(&s, &mut sh);
         sheet_xml::links(&s, &rels, &mut sh, &mut rep);
         sheet_files::comments(&mut zip, &rels, &persons, &mut sh);
-        sheet_files::tables(&mut zip, &rels, &dxfs, &mut sh, &mut rep);
+        sheet_files::tables(&mut zip, &rels, &dxfs, &table_styles, &mut sh, &mut rep);
         charts.extend(sheet_files::drawing(&mut zip, &rels, &theme_colors, book.sheets.len(), &mut sh, &mut rep));
         // The conditional formats are read after the first pass above
         resolve_theme_colours(&mut sh, &theme_colors);

@@ -194,6 +194,7 @@ pub(crate) fn setup_of(s: &book::Sheet, b: &book::Book) -> paper::grid::PrintSet
         col_basis: b.col_basis,
         default_pt: default_pt_of(b),
         theme: b.theme.clone(),
+        cell_styles: b.cell_style_list(),
         default_font: b.default_font.as_ref().map(|(n, _)| n.clone()).unwrap_or_default(),
         as_libreoffice: b.print_as_libreoffice,
     }

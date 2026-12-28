@@ -31,6 +31,7 @@ pub(super) struct Row<'a> {
     pub want_text: &'a WantText,
     /// The theme colours, for the tables' styles
     pub theme: &'a [String],
+    pub cell_styles: &'a [(String, book::CellFormat)],
     /// The workbook's default font's name ("" when it names none)
     pub default_font: &'a str,
     /// LibreOffice's rules where they differ from Excel's
@@ -49,6 +50,8 @@ struct Slot<'a> {
     /// Its text runs on from the page before
     ghost: bool,
     cell: &'a book::Cell,
+    /// The format it is drawn with: the cell's own over the style of its table
+    fmt: &'a book::CellFormat,
     borders: book::Borders,
     /// What the conditional formats give
     ck: &'a typeset::look::CondResolved,
@@ -271,7 +274,7 @@ impl<'a> Row<'a> {
     /// Draws the fill, the borders and the values of the cells, the printed gridlines and the row
     /// number
     pub fn draw(&self, ink: &mut Ink<'_>) {
-        let Row { grid, r, rh, ml, cols, col_x, col_mm, scale, cond_prep, col_basis, default_pt, theme, .. } = *self;
+        let Row { grid, r, rh, ml, cols, col_x, col_mm, scale, cond_prep, col_basis, default_pt, theme, cell_styles, .. } = *self;
         self.gridlines(ink);
         // A cell of a table may hold nothing and still take the table's look
         let empty = book::Cell::default();
@@ -297,10 +300,6 @@ impl<'a> Row<'a> {
             if cw <= 0.0 {
                 continue; // 畳んだ列(幅ゼロ)は中身も描かない
             }
-            // **A table's built-in style** (`book::table_style`): under the
-            // cell's own fill, font colour and borders, and under conditional
-            // formatting, as Excel lays them
-            let tl = book::table_style::look_at(&grid.tables, theme, p);
             // A place with no cell has the look of its row or column, if they have one
             let line_cell;
             let cell = match grid.cells.get(&p) {
@@ -310,14 +309,15 @@ impl<'a> Row<'a> {
                         line_cell = book::Cell { fmt: f.clone(), ..Default::default() };
                         &line_cell
                     }
-                    None if tl.is_some() => &empty,
+                    None if grid.tables.iter().any(|t| t.contains(p)) => &empty,
                     None => continue,
                 },
             };
             let mut tfmt = cell.fmt.clone();
-            if let Some(tl) = &tl {
-                tl.apply(&mut tfmt);
-            }
+            // The style of a table lies under the cell's own fill, font colour and borders, and
+            // under conditional formatting, as Excel lays them
+            let style_of = |n: Option<&str>| cell_styles.iter().find(|(s, _)| s == n.unwrap_or("")).map(|(_, f)| f);
+            book::table_style::dress(grid, theme, &style_of, p, &mut tfmt);
 
             // 塗りと文字色。**条件付き書式の当てはめは typeset::look の1本** —
             // 画面(calc/src/view.rs)も同じ関数を通るので、答えは必ず揃う。
@@ -378,6 +378,7 @@ impl<'a> Row<'a> {
                 cw,
                 ghost,
                 cell,
+                fmt: &tfmt,
                 borders: tfmt.borders,
                 ck: &ck,
                 fill: fill.as_deref(),
@@ -437,11 +438,11 @@ impl<'a> Row<'a> {
 impl Slot<'_> {
     /// The fill of the cell
     fn fill(&self, ink: &mut Ink<'_>) {
-        let Slot { row: Row { grid, y_top, .. }, p, x, ghost, cell, fill, ma_w, ma_h, page_clip, .. } = *self;
+        let Slot { row: Row { grid, y_top, .. }, p, x, ghost, fmt, ck, fill, ma_w, ma_h, page_clip, .. } = *self;
         let in_merge = grid.merges.iter().any(|(a, b)| {
             *a != p && (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col)
         });
-        let gara = cell.fmt.fill_pattern.as_deref();
+        let gara = fmt.fill_pattern.as_deref();
         // A merged area is filled only over this page's columns: it may
         // run past the page's right edge, or begin on the page before
         let merge_tl = grid.merges.iter().any(|(tl, _)| *tl == p);
@@ -450,10 +451,10 @@ impl Slot<'_> {
         if in_merge || (ghost && !merge_tl) || fw <= 0.0 {
             // Filled by the merge's top-left cell; a cell running on from
             // the page before shows only its text
-        } else if let Some(g) = cell.fmt.fill_grad.as_ref() {
+        } else if let Some(g) = fmt.fill_grad.as_ref().filter(|_| ck.fill.is_none()) {
             fill_gradient(ink, fx, y_top - ma_h, fw, ma_h, g);
         } else if let (Some(na), Some(mae)) = (gara, fill.and_then(hex_rgb)) {
-            let ji = cell.fmt.fill_bg.as_deref().and_then(hex_rgb).unwrap_or((1.0, 1.0, 1.0));
+            let ji = fmt.fill_bg.as_deref().and_then(hex_rgb).unwrap_or((1.0, 1.0, 1.0));
             ink.fill(fx, y_top - ma_h, fw, ma_h, gara_iro(na, mae, ji));
         } else if let Some(c) = fill.and_then(hex_rgb) {
             ink.fill(fx, y_top - ma_h, fw, ma_h, c);
@@ -664,10 +665,10 @@ impl Slot<'_> {
 
     /// The value of the cell as text: how large, in which faces and on which lines, then the lines
     fn value(&self, ink: &mut Ink<'_>) {
-        let Slot { row: Row { y_top, scale, date1904, fonts, haba, col_basis, default_pt, .. }, x, cell, ck, colour, ma_w, ma_h, icon_mm, page_clip, .. } = *self;
+        let Slot { row: Row { grid, y_top, scale, date1904, fonts, haba, col_basis, default_pt, .. }, x, cell, ck, colour, ma_w, ma_h, icon_mm, page_clip, .. } = *self;
         let mut shown = format_value(&cell.value, cell.fmt.number_format.as_deref(), date1904);
         // A bar or an icon set with showValue="0" prints no text
-        if shown.is_empty() || ck.hide_value {
+        if shown.is_empty() || ck.hide_value || grid.hides_zero(&cell.value) {
             return;
         }
         // 数は右、文字は左(指定があればそちら)

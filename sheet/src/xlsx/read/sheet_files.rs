@@ -59,17 +59,18 @@ pub(super) fn tables<R: Read + Seek>(
     zip: &mut zip::ZipArchive<R>,
     rels: &[Rel],
     dxfs: &[book::CondLook],
+    styles: &[std::sync::Arc<book::table_style::OwnStyle>],
     sh: &mut Sheet,
     rep: &mut Report,
 ) {
-    // 表オブジェクト(xlsx の table)。範囲に変換・サイズ変更のために持つ
     for (_, _ty, target, _) in rels.iter().filter(|(_, t, _, _)| t.ends_with("/table")) {
         let tpath = resolve_target(target);
         let mut tx = String::new();
         if let Ok(mut f) = zip.by_name(&tpath) {
             let _ = f.read_to_string(&mut tx);
         }
-        if let Some(t) = parse_table(&tx) {
+        if let Some(mut t) = parse_table(&tx) {
+            t.own_style = styles.iter().find(|s| t.style.as_ref() == Some(&s.name)).cloned();
             if tx.contains("<autoFilter") {
                 let f = parse_auto_filter(&tx, dxfs, &|c| visible_filter_values(sh, c, None), rep);
                 if let Some(f) = f {

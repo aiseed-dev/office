@@ -313,6 +313,7 @@ impl<'a> Lay<'a> {
             default_pt: self.setup.default_pt,
             want_text: &look.want_text,
             theme: &self.setup.theme,
+            cell_styles: &self.setup.cell_styles,
             default_font: &self.setup.default_font,
             as_libreoffice: self.setup.as_libreoffice,
         };

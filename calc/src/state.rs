@@ -1224,7 +1224,7 @@ impl Calc {
         let (g, h, z) = (
             sh.show_gridlines.unwrap_or(true),
             flag("showRowColHeaders").unwrap_or(true),
-            flag("showZeros").unwrap_or(true),
+            sh.shows_zeros(),
         );
         self.gridlines = g;
         self.show_headers = h;
@@ -1774,22 +1774,9 @@ impl Calc {
     pub(crate) fn edge_look(&self, p: Pos) -> (book::Borders, Option<String>) {
         let cell_hold = self.shown_cell(p);
         let cell = cell_hold.as_deref();
-        let mut b = cell.map(|c| c.fmt.borders).unwrap_or_default();
-        let mut fill = cell.and_then(|c| c.fmt.fill.clone());
-        if let Some(tl) = book::table_style::look_at(&self.sheet().tables, &self.book.theme, p) {
-            for (own, from) in [(&mut b.top, tl.top), (&mut b.bottom, tl.bottom),
-                                (&mut b.left, tl.left), (&mut b.right, tl.right)] {
-                if !own.on {
-                    if let Some(e) = from {
-                        *own = e;
-                    }
-                }
-            }
-            if fill.is_none() {
-                fill = tl.fill;
-            }
-        }
-        (b, fill)
+        let mut f = cell.map(|c| c.fmt.clone()).unwrap_or_default();
+        book::table_style::dress(self.sheet(), &self.book.theme, &|n| self.book.cell_style(n), p, &mut f);
+        (f.borders, f.fill)
     }
 
     pub(crate) fn visible_rows(&self) -> Vec<u32> {

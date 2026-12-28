@@ -4011,6 +4011,17 @@ impl Sheet {
     pub fn get(&self, p: Pos) -> Option<&Cell> {
         self.cells.get(&p)
     }
+    /// Whether cells of the value 0 show it (`showZeros`, ECMA-376 18.3.1.87). Excel prints the sheet
+    /// the same way
+    pub fn shows_zeros(&self) -> bool {
+        !self.view_extra.iter().any(|(k, v)| k == "showZeros" && matches!(v.as_str(), "0" | "false"))
+    }
+
+    /// Whether `v` is a zero that this sheet leaves out
+    pub fn hides_zero(&self, v: &Value) -> bool {
+        matches!(v, Value::Number(n) if *n == 0.0) && !self.shows_zeros()
+    }
+
     /// The format a cell has that is not there: that of its row, else that of its column
     /// (`row_fmt`, `col_fmt`). Where both are, the row's wins, as in Euro-Office
     pub fn line_fmt(&self, p: Pos) -> Option<&CellFormat> {
@@ -4334,6 +4345,9 @@ pub struct TableDef {
     /// file gave them. Formulas refer to a column by this name (`Table[[#Totals],[Name]]`), and
     /// there are no header cells to take it from. Empty = none were given.
     pub col_names: Vec<String>,
+    /// The style the file defines itself, when `style` is not a built-in one. It counts as long as
+    /// `style` is its name
+    pub own_style: Option<std::sync::Arc<crate::table_style::OwnStyle>>,
 }
 
 impl Default for TableDef {
@@ -4351,6 +4365,7 @@ impl Default for TableDef {
             last_col: false,
             filter: true,
             total_keep: Vec::new(),
+            own_style: None,
             col_names: Vec::new(),
         }
     }
@@ -4592,6 +4607,20 @@ pub struct ChangeRec {
 }
 
 impl Book {
+    /// The format of a cell style by its name (`None`: Normal)
+    pub fn cell_style(&self, name: Option<&str>) -> Option<&CellFormat> {
+        let added = || self.named_styles_new.iter().find(|(n, _)| Some(n.as_str()) == name).map(|(_, f)| f);
+        let is = |n: &str, builtin: Option<u32>| name.map_or(builtin == Some(0), |x| n == x);
+        self.named_styles.iter().find(|(n, b, _)| is(n, *b)).map(|(_, _, f)| f).or_else(added)
+    }
+
+    /// The cell styles for a drawing that has no book at hand: [`cell_style`](Self::cell_style) of
+    /// each name, Normal under the empty name
+    pub fn cell_style_list(&self) -> Vec<(String, CellFormat)> {
+        let of = self.named_styles.iter().map(|(n, b, f)| (if *b == Some(0) { String::new() } else { n.clone() }, f.clone()));
+        of.chain(self.named_styles_new.iter().cloned()).collect()
+    }
+
     pub fn new() -> Book {
         Book { sheets: vec![Sheet::new("Sheet1")], ..Default::default() }
     }

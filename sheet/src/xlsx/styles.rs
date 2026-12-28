@@ -429,35 +429,15 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
             }
             b"gradientFill" if in_fills => {
                 in_grad = true;
-                let deg = attr(&e, "degree")
-                    .and_then(|v| v.parse::<f64>().ok())
-                    .map(|d| (d * 100.0).round() as i32)
-                    .unwrap_or(0);
-                let path = attr(&e, "type").filter(|t| t != "linear");
-                // The focus of a `path` gradient: the rectangle `left`, `top`, `right`, `bottom`
-                // (fractions of the cell, 0 when not stated), kept as the point in its middle
-                let at = |k: &str| attr(&e, k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
-                let center = path.as_ref().map(|_| {
-                    let m = |a: f64, b: f64| (((a + b) / 2.0) * 1000.0).round().clamp(0.0, 1000.0) as u32;
-                    (m(at("left"), at("right")), m(at("top"), at("bottom")))
-                });
-                fill.grad = Some(book::Gradient { center, alphas: Vec::new(),
-                    degree_c: deg,
-                    stops: Vec::new(),
-                    // 線形(既定)以外は型名ごと抱える
-                    path,
-                });
+                fill.grad = Some(gradient_head(&e));
             }
             b"stop" if in_grad => {
-                grad_pos = attr(&e, "position")
-                    .and_then(|v| v.parse::<f64>().ok())
-                    .map(|p| (p * 1000.0).round().clamp(0.0, 1000.0) as u32)
-                    .unwrap_or(0);
+                grad_pos = stop_place(&e);
             }
             // グラデーションの色。**書体の <color> と同じ名前**なので
             // in_grad で分ける(混ぜると文字色が虹に持っていかれる)
             b"color" if in_grad => {
-                if let Some(c) = rgb(&e).or_else(|| indexed(&e)) {
+                if let Some((c, _)) = colour(&e, theme) {
                     if let Some(g) = &mut fill.grad {
                         g.stops.push((grad_pos, c));
                     }
@@ -619,6 +599,25 @@ pub(super) fn colour(e: &quick_xml::events::BytesStart, theme: &[String]) -> Opt
         return Some((c, None));
     }
     theme_ref(e).map(|(i, t)| (book::theme::resolve(theme, i, t as f32 / 1000.0), Some((i, t))))
+}
+
+/// A `gradientFill` (ECMA-376 18.8.24) without its colours
+pub(super) fn gradient_head(e: &quick_xml::events::BytesStart) -> book::Gradient {
+    let at = |k: &str| attr(e, k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    let path = attr(e, "type").filter(|t| t != "linear");
+    // The focus of a `path` gradient: the rectangle `left`, `top`, `right`, `bottom`
+    // (fractions of the cell, 0 when not stated), kept as the point in its middle
+    let center = path.as_ref().map(|_| {
+        let m = |a: f64, b: f64| (((a + b) / 2.0) * 1000.0).round().clamp(0.0, 1000.0) as u32;
+        (m(at("left"), at("right")), m(at("top"), at("bottom")))
+    });
+    book::Gradient { center, alphas: Vec::new(), degree_c: (at("degree") * 100.0).round() as i32, stops: Vec::new(), path }
+}
+
+/// The place of a `stop` of a gradient, in thousandths
+pub(super) fn stop_place(e: &quick_xml::events::BytesStart) -> u32 {
+    let p = attr(e, "position").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    (p * 1000.0).round().clamp(0.0, 1000.0) as u32
 }
 
 /// 昔ながらの indexed 色(`indexed="22"`)。標準パレット 64 色。

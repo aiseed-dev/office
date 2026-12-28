@@ -562,9 +562,7 @@ impl Calc {
                 let mut f = cell.map(|x| x.fmt.clone()).unwrap_or_default();
                 // A table's built-in style lies under the cell's own format,
                 // as on paper (`book::table_style`)
-                if let Some(tl) = book::table_style::look_at(&self.sheet().tables, &self.book.theme, p) {
-                    tl.apply(&mut f);
-                }
+                book::table_style::dress(self.sheet(), &self.book.theme, &|n| self.book.cell_style(n), p, &mut f);
                 let mut base = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba {
                     r: 1.0, g: 1.0, b: 1.0, a: 1.0,
                 });

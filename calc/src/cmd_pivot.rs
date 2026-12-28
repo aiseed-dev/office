@@ -109,7 +109,9 @@ impl Calc {
         let p = self.cursor;
         self.checkpoint();
         let theme = self.book.theme.clone();
-        match typeset::tabledesign::to_range_keeping_look(&mut self.book.sheets[self.active], p, &theme) {
+        let styles = self.book.cell_style_list();
+        let style_of = |n: Option<&str>| styles.iter().find(|(s, _)| s == n.unwrap_or("")).map(|(_, f)| f);
+        match typeset::tabledesign::to_range_keeping_look(&mut self.book.sheets[self.active], p, &theme, &style_of) {
             None => {
                 self.status =
                     ui::t!("put_cursor_inside_table").into();

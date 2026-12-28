@@ -203,18 +203,19 @@ pub fn to_range(s: &mut Sheet, at: Pos) -> Option<String> {
 
 /// [`to_range`] that first writes the look the table's style gave each cell into the cell's
 /// own format (a fill, a font colour, bold, edges it did not state itself), so that the range
-/// looks as the table did, as Excel's Convert to Range does. `theme` is the book's theme colours.
-pub fn to_range_keeping_look(s: &mut Sheet, at: Pos, theme: &[String]) -> Option<String> {
-    let t = s.tables.iter().find(|t| t.contains(at))?.clone();
-    for r in t.a.row..=t.b.row {
-        for c in t.a.col..=t.b.col {
-            let p = Pos::new(r, c);
-            if let Some(look) = book::table_style::table_look(&t, theme, p) {
-                let mut cell = s.get(p).cloned().unwrap_or_default();
-                look.apply(&mut cell.fmt);
-                s.set(p, cell);
-            }
-        }
+/// looks as the table did, as Excel's Convert to Range does. `theme` is the book's theme colours,
+/// `style_of` gives its cell styles.
+pub fn to_range_keeping_look(s: &mut Sheet, at: Pos, theme: &[String], style_of: book::table_style::StyleOf) -> Option<String> {
+    let t = s.tables.iter().find(|t| t.contains(at))?;
+    let cells = (t.a.row..=t.b.row).flat_map(|r| (t.a.col..=t.b.col).map(move |c| Pos::new(r, c)));
+    let dressed: Vec<_> = cells
+        .filter_map(|p| {
+            let mut cell = s.get(p).cloned().unwrap_or_default();
+            book::table_style::dress(s, theme, style_of, p, &mut cell.fmt).then_some((p, cell))
+        })
+        .collect();
+    for (p, cell) in dressed {
+        s.set(p, cell);
     }
     to_range(s, at)
 }
@@ -313,7 +314,7 @@ mod tests {
             ..Default::default()
         });
         assert!(s.get(Pos::new(0, 0)).unwrap().fmt.fill.is_none());
-        let name = to_range_keeping_look(&mut s, Pos::new(1, 0), &[]);
+        let name = to_range_keeping_look(&mut s, Pos::new(1, 0), &[], &|_| None);
         assert_eq!(name.as_deref(), Some("T"));
         assert!(s.tables.is_empty());
         // The header row of TableStyleMedium2 is bold on a blue fill
