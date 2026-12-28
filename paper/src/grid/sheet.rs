@@ -516,7 +516,7 @@ impl Floating<'_> {
             let ink = &mut board.ink(page);
             let before = LeafCounts::of(ink.leaf);
             ink.z = if k < grid.shapes.len() { 1 + sp.z as i32 } else { z_new };
-            zukei(ink, sp, x, y_top, scale, fonts);
+            draw_shape(ink, sp, x, y_top, scale, fonts);
             if let Some(rect) = clip {
                 before.cut_after(ink.leaf, rect);
             }
