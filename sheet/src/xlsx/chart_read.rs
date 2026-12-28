@@ -22,7 +22,7 @@
 //! not shown. A data label may show the text of a cell range (`c15:datalabelsRange`).
 //!
 //! The values come from the caches of the series (`c:numCache`, `c:strCache`,
-//! 21.2.2.122, 21.2.2.200), which hold the values the chart was saved with.
+//! 21.2.2.120, 21.2.2.199), which hold the values the chart was saved with.
 //!
 //! The chart is laid out as Excel prints it: the places of `c:manualLayout`, the sizes and
 //! fonts of the text bodies, the scale of the axes, grid lines, tick marks, titles of the
@@ -123,9 +123,9 @@ struct Group {
     grouping: String,
     /// `c:barDir` is `bar` (horizontal bars)
     horiz: bool,
-    /// 21.2.2.13 gapWidth, percent of a bar's width; default 150
+    /// 21.2.2.75 gapWidth, percent of a bar's width; default 150
     gap: f64,
-    /// 21.2.2.96 overlap, percent of a bar's width; default 0
+    /// 21.2.2.131 overlap, percent of a bar's width; default 0
     overlap: f64,
     /// Doughnut hole, percent of the radius
     hole: f64,
@@ -142,9 +142,9 @@ struct Group {
     smooth: Option<bool>,
     /// 21.2.2.21 bubbleScale, percent of the default size; default 100
     bubble_scale: f64,
-    /// 21.2.2.201 sizeRepresents is `w`: the size is the width of a bubble (default `area`)
+    /// 21.2.2.193 sizeRepresents is `w`: the size is the width of a bubble (default `area`)
     size_is_width: bool,
-    /// 21.2.2.184 showNegBubbles
+    /// 21.2.2.185 showNegBubbles
     show_neg: bool,
 }
 
@@ -207,7 +207,7 @@ struct Series {
     smooth: Option<bool>,
     /// The shape properties say `a:noFill`: the bars or the area are not drawn
     no_fill: bool,
-    /// Error bars (`c:errBars`, 21.2.2.58) along the value axis
+    /// Error bars (`c:errBars`, 21.2.2.55) along the value axis
     err: Option<ErrBars>,
     /// The cached texts of the cell range of the data labels (`c15:dlblRangeCache`)
     lbl_range: Pts,
@@ -254,7 +254,7 @@ enum AxKind {
 #[derive(Default, Clone)]
 struct Axis {
     kind: AxKind,
-    /// `c:axId` and `c:crossAx` (21.2.2.9, 21.2.2.36)
+    /// `c:axId` and `c:crossAx` (21.2.2.9, 21.2.2.31)
     id: Option<u32>,
     cross_ax: Option<u32>,
     /// `c:crosses` (21.2.2.33): where this axis crosses its perpendicular axis
@@ -536,7 +536,7 @@ pub(super) fn read_chart(xml: &str, theme: &[String]) -> Option<Parsed> {
     Some(p)
 }
 
-/// The points of a chart of a PivotTable (`c:pivotSource`, ECMA-376 21.2.2.142): its ranges run over
+/// The points of a chart of a PivotTable (`c:pivotSource`, ECMA-376 21.2.2.144): its ranges run over
 /// the grand total too, which the chart leaves out. `kept` is how many points the file has
 pub(super) fn without_total(v: &mut Vec<Value>, kept: usize) {
     if kept > 0 {
@@ -636,7 +636,7 @@ fn cat_texts(cats: &Pts, code: Option<&str>, n: usize) -> Vec<String> {
 /// A marker of a series
 pub(super) struct Marker {
     sym: String,
-    /// Size in pt (`c:size`, 21.2.2.184)
+    /// Size in pt (`c:size`, 21.2.2.192)
     size: f32,
     fill: String,
     line: Option<String>,

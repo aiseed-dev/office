@@ -62,7 +62,7 @@ pub(super) struct LabelRun {
 }
 
 /// The turn and the skip of category labels in slots of `slot` px along a horizontal axis.
-/// The file gives both (`a:bodyPr@rot`, `c:tickLblSkip` 21.2.2.212). When it gives none,
+/// The file gives both (`a:bodyPr@rot`, `c:tickLblSkip` 21.2.2.208). When it gives none,
 /// labels that do not fit side by side are turned by -45 degrees, and labels that still do not
 /// fit are left out
 pub(super) fn label_run(a: &Axis, st: &Style, widest: f32, slot: f32) -> LabelRun {
@@ -278,7 +278,7 @@ impl Plot<'_> {
     }
 
     /// The dates of the labels or tick marks of a date axis, every `unit` days, months or
-    /// years (`c:majorUnit`, `c:majorTimeUnit` 21.2.2.107). Without a unit: about six labels
+    /// years (`c:majorUnit`, `c:majorTimeUnit` 21.2.2.102). Without a unit: about six labels
     fn date_values(&self, s: &PairScale, unit: Option<f64>, time: &Option<String>) -> Vec<f64> {
         let unit = match unit.filter(|u| (1.0..1e6).contains(u)) {
             Some(u) => u,

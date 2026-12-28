@@ -1,7 +1,7 @@
 //! The charts read from a file follow the cells they read from.
 //!
 //! A chart part names the cell ranges of its series (`c:f`, ECMA-376 21.2.2.65) and keeps the
-//! values it was saved with in a cache (`c:numCache` 21.2.2.122, `c:strCache` 21.2.2.200).
+//! values it was saved with in a cache (`c:numCache` 21.2.2.120, `c:strCache` 21.2.2.199).
 //! The app draws the chart from the cells ([`refresh_read_charts`]) and a save brings the
 //! cache of every carried chart part up to date ([`patch_caches`]), so a change of a value is
 //! on the screen at once and in the file that is written.

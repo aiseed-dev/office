@@ -693,7 +693,7 @@ fn single_series_by_point(p: &Parsed) -> bool {
 /// The span of bar `i` of series `k` along the category axis, in category units.
 /// Bars of one group sit side by side (one when stacked); the cluster is `n` bars with
 /// `overlap` between them, and `gapWidth` of a bar's width is left around it
-/// (21.2.2.13, 21.2.2.96).
+/// (21.2.2.75, 21.2.2.131).
 fn bar_span(p: &Parsed, k: usize, i: usize) -> (f32, f32) {
     let s = &p.series[k];
     let g = &p.groups[s.group];
