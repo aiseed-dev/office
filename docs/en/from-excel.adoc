@@ -633,7 +633,7 @@ See "Print and PDF" in the link:calc-manual.adoc[Sheet manual].
 |Page Break Preview and the dotted boundary lines |Same |View > Page Break Preview shows where the pages break. Normal returns
 |Scaling the printout (%) |Same |Type a percentage in the Scale field of the print page settings. Layout > Scale cycles through 100 → 90 → 80 → 70 → 50%
 |Fit to 1 page wide × N tall |Same |Choose "Fit all columns on one page" under Scaling. "Fit all rows on one page" and "Fit sheet on one page" are offered too
-|Headers and footers (&P/&N) |Same |Six segments. Date, image, and odd/even variants are held back. &-codes we don't understand are dropped rather than printed as garbage
+|Headers and footers (&P/&N) |Same |Six segments. When the file has different odd and even pages or a different first page, it is printed that way. Setting this on the screen, dates and images are not supported yet. &-codes we don't understand are dropped rather than printed as garbage
 |Repeating title rows |Same |Set the rows and columns to repeat in the print page settings. It round-trips as Print\_Titles
 |Printing gridlines and headings |Same |Round-trips as printOptions
 |Paper, orientation, margins |Same |Sixteen paper sizes such as A4, A3, B4 and B5 (JIS) and Hagaki. Portrait or landscape. The four margins are typed in cm (Custom margins)

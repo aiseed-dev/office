@@ -88,6 +88,9 @@ pub fn locale_of_lcid(lcid: u32) -> Option<Locale> {
     LCIDS.iter().find(|(k, _, _)| k & 0x3FF == id & 0x3FF).and_then(|(_, l, _)| locale(l, ""))
 }
 
+/// The language of the system ("" until the application sets it)
+static LANGUAGE: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
+
 static SYSTEM: std::sync::RwLock<Option<Locale>> = std::sync::RwLock::new(None);
 
 /// **The locale of the system**, whose separators every number shows in when its format names no
@@ -102,6 +105,7 @@ pub fn set_system_locale(tag: &str) {
     let country = parts.next().unwrap_or("");
     let loc = if language.is_empty() || language.eq_ignore_ascii_case("c") || language.eq_ignore_ascii_case("posix") { None } else { locale(language, country) };
     *SYSTEM.write().unwrap() = loc;
+    *LANGUAGE.write().unwrap() = if loc.is_some() { format!("{language}-{country}").to_lowercase() } else { String::new() };
 }
 
 /// [`set_system_locale`] with the regional setting of the environment: `LC_ALL`, else
@@ -111,6 +115,11 @@ pub fn set_system_locale_from_env() {
     if let Some(tag) = tag {
         set_system_locale(&tag);
     }
+}
+
+/// The language set by [`set_system_locale`], as `datetime_names::names` takes it
+pub fn system_language() -> String {
+    LANGUAGE.read().unwrap().clone()
 }
 
 /// The locale set by [`set_system_locale`]

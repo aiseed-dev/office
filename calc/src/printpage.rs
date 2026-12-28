@@ -118,6 +118,7 @@ impl Calc {
             theme: self.book.theme.clone(),
             cell_styles: self.book.cell_style_list(),
             sparklines: self.book.sparklines(self.active),
+            cond: Some(self.book.cond_ready(self.active, &|_| true)),
             default_font: self.book.default_font.as_ref().map(|(n, _)| n.clone()).unwrap_or_default(),
             as_libreoffice: self.book.print_as_libreoffice,
         };

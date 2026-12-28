@@ -912,7 +912,7 @@ impl Calc {
                     self.commit();
                     self.checkpoint();
                     let range = self.sel_rect();
-                    self.book.sheets[self.active].cond.push(book::CondRule { range, kind, look: book::CondLook { opts, ..Default::default() } });
+                    self.book.sheets[self.active].cond.insert(0, book::CondRule { range, kind, look: book::CondLook { opts, ..Default::default() } });
                     self.dirty = true;
                     self.status = ui::t!("cf_rule_set").into();
                 }
@@ -1101,7 +1101,7 @@ impl Calc {
                 self.commit();
                 self.checkpoint();
                 let range = self.sel_rect();
-                self.book.sheets[self.active].cond.push(book::CondRule {
+                self.book.sheets[self.active].cond.insert(0, book::CondRule {
                     range,
                     kind: book::CondKind::Cmp(book::CondOp::Lt, 0.0),
                     look: book::CondLook {

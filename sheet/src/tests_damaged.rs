@@ -5,7 +5,7 @@ use std::io::{Cursor, Read, Write};
 
 use book::{Book, Cell, Pos};
 
-fn with_part(bytes: &[u8], part: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
+pub(crate) fn with_part(bytes: &[u8], part: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
     let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let names: Vec<String> = zin.file_names().map(str::to_string).collect();

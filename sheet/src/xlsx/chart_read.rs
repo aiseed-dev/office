@@ -271,6 +271,8 @@ pub(super) struct Parsed {
     groups: Vec<Group>,
     title: Option<String>,
     series: Vec<Series>,
+    /// The chart shows a PivotTable
+    pivot: bool,
     date_ax: bool,
     mid_cat: bool,
     /// Every axis of the plot area, in the order of the file
@@ -480,7 +482,8 @@ fn contrast(fill: &str) -> &'static str {
 
 /// The chart in `xml`, or `None` for a chart type that is not drawn
 pub(super) fn read_chart(xml: &str, theme: &[String]) -> Option<Parsed> {
-    let p = parse(xml, theme);
+    let mut p = parse(xml, theme);
+    p.pivot = xml.contains("pivotSource");
     if p.other_type || p.groups.is_empty() || p.series.is_empty() {
         return None;
     }
@@ -494,6 +497,21 @@ pub(super) fn read_chart(xml: &str, theme: &[String]) -> Option<Parsed> {
         return None;
     }
     Some(p)
+}
+
+/// The points of a chart of a PivotTable (`c:pivotSource`, ECMA-376 21.2.2.142): its ranges run over
+/// the grand total too, which the chart leaves out. `kept` is how many points the file has
+pub(super) fn without_total(v: &mut Vec<Value>, kept: usize) {
+    if kept > 0 {
+        v.truncate(kept);
+    }
+}
+
+/// The name of a series from its cells: the texts of all of them, as Excel joins them. The range of
+/// a PivotTable begins at the heading of its columns, and the name is the last cell
+pub(super) fn name_of(v: &[Value], pivot: bool) -> String {
+    let texts: Vec<String> = v.iter().map(|x| x.display()).filter(|t| !t.is_empty()).collect();
+    if pivot { texts.last().cloned().unwrap_or_default() } else { texts.join(" ") }
 }
 
 impl Parsed {
@@ -526,23 +544,20 @@ impl Parsed {
             count: vals.len(),
             fmt: old.fmt.clone(),
         };
+        let pivot = self.pivot;
         for s in &mut self.series {
             let r = s.refs.clone();
-            if let Some(v) = r.val.as_deref().and_then(get) {
-                s.val = pts_of(&v, &s.val);
-            }
-            if let Some(v) = r.cat.as_deref().and_then(get) {
-                s.cat = pts_of(&v, &s.cat);
-            }
-            if let Some(v) = r.x.as_deref().and_then(get) {
-                s.x = pts_of(&v, &s.x);
-            }
-            if let Some(v) = r.size.as_deref().and_then(get) {
-                s.size = pts_of(&v, &s.size);
+            for (f, pts) in [(&r.val, &mut s.val), (&r.cat, &mut s.cat), (&r.x, &mut s.x), (&r.size, &mut s.size)] {
+                if let Some(mut v) = f.as_deref().and_then(get) {
+                    if pivot {
+                        without_total(&mut v, pts.count);
+                    }
+                    *pts = pts_of(&v, pts);
+                }
             }
             if let Some(v) = r.name.as_deref().and_then(get) {
-                if let Some(first) = v.first() {
-                    s.name = first.display();
+                if !v.is_empty() {
+                    s.name = name_of(&v, pivot);
                 }
             }
         }

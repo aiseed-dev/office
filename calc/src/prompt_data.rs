@@ -477,7 +477,7 @@ impl Calc {
         self.checkpoint();
         let range = self.sel_rect();
         let gt = kind == "cond-gt";
-        self.book.sheets[self.active].cond.push(book::CondRule {
+        self.book.sheets[self.active].cond.insert(0, book::CondRule {
             range,
             kind: book::CondKind::Cmp(
                 if gt { book::CondOp::Gt } else { book::CondOp::Lt },
@@ -516,7 +516,7 @@ impl Calc {
         };
         self.checkpoint();
         let range = self.sel_rect();
-        self.book.sheets[self.active].cond.push(book::CondRule {
+        self.book.sheets[self.active].cond.insert(0, book::CondRule {
             range,
             kind: book::CondKind::Between(lo.min(hi), lo.max(hi), false),
             look: book::CondLook {
@@ -536,7 +536,7 @@ impl Calc {
         }
         self.checkpoint();
         let range = self.sel_rect();
-        self.book.sheets[self.active].cond.push(book::CondRule {
+        self.book.sheets[self.active].cond.insert(0, book::CondRule {
             range,
             kind: book::CondKind::Text(text.clone()),
             look: book::CondLook {
@@ -558,7 +558,7 @@ impl Calc {
         let bottom = kind == "cond-bottom";
         self.checkpoint();
         let range = self.sel_rect();
-        self.book.sheets[self.active].cond.push(book::CondRule {
+        self.book.sheets[self.active].cond.insert(0, book::CondRule {
             range,
             kind: book::CondKind::Top(n.max(1), bottom),
             look: book::CondLook {

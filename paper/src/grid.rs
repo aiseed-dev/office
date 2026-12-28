@@ -230,6 +230,9 @@ pub struct PrintSetup {
     pub theme: Vec<String>,
     /// The cell styles (`Book::cell_style_list`), to tell what a cell in a table has from its style
     pub cell_styles: Vec<(String, book::CellFormat)>,
+    /// The conditional formats made ready with their workbook (`Book::cond_ready`). `None`: with
+    /// the sheet alone
+    pub cond: Option<Vec<(book::CondRule, book::CondAux)>>,
     /// The sparklines of an Excel file (`Book::sparklines`)
     pub sparklines: Vec<book::sparkline::Sparkline>,
     /// The name of the workbook's default font (empty: it names none), for
@@ -342,7 +345,7 @@ fn area_within((a, b): &(book::Pos, book::Pos), ext_rows: u32, ext_cols: u32) ->
 /// 返すのは (行の切れ目, 列の切れ目)。どちらも「その手前で紙が変わる」
 /// 位置で、先頭(範囲の頭)は入れない。
 pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, Vec<u32>) {
-    let (ext_rows, ext_cols) = grid.print_extent();
+    let (ext_rows, ext_cols) = sheet::with_objects(grid, setup, grid.print_extent());
     let (r0, r1, c0, c1) = match setup.areas.first() {
         Some(ab) if setup.areas.len() == 1 => area_within(ab, ext_rows, ext_cols),
         // 域が複数あるときは域ごとに紙が変わる — 画面の線は引かない
@@ -569,7 +572,8 @@ fn draw_header_footer(
 ) {
     // 印刷のヘッダー/フッター(&L/&C/&R の区分。&P=頁 &N=総頁。
     // 他の &コード(&"書体" など)は落とす — 黙って化けさせない)
-    if grid.header.is_none() && grid.footer.is_none() {
+    let all = [&grid.header, &grid.footer, &grid.header_first, &grid.footer_first, &grid.header_even, &grid.footer_even];
+    if all.iter().all(|t| t.is_none()) {
         return;
     }
     {
@@ -619,10 +623,21 @@ fn draw_header_footer(
                     draw(ink, &rt, x.max(ml), y);
                 }
             };
-            if let Some(h) = &grid.header {
+            // The first page and the even pages may have their own, or none (ECMA-376 18.3.1.46).
+            // The first page is that of the whole print, not of each sheet: Excel 16 prints the
+            // usual footer on the first page of the second sheet (its PDFs of 7 workbooks)
+            let no = offset + i + 1;
+            let (header, footer) = if grid.hf_diff_first && no == 1 {
+                (&grid.header_first, &grid.footer_first)
+            } else if grid.hf_diff_odd_even && no % 2 == 0 {
+                (&grid.header_even, &grid.footer_even)
+            } else {
+                (&grid.header, &grid.footer)
+            };
+            if let Some(h) = header {
                 put3(ink, h, paper.height_mm - hm - 1.236 * em);
             }
-            if let Some(f) = &grid.footer {
+            if let Some(f) = footer {
                 put3(ink, f, fm + 0.61 * em);
             }
         }
@@ -3389,6 +3404,105 @@ mod tests {
         assert_eq!(colours, [Some("0000FF"), Some("FF0000")]);
     }
 
+    /// `differentFirst` and `differentOddEven` (ECMA-376 18.3.1.46): the first page and the even
+    /// pages have the texts of their own, or none
+    #[test]
+    fn the_first_page_and_the_even_pages_have_their_own_footers() {
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
+        let mut s = Grid { name: "pages".into(), ..Default::default() };
+        for r in 0..200 {
+            s.set(Pos::new(r, 0), Cell { formula: None, value: Value::Number(1.0), fmt: Default::default() });
+        }
+        s.footer = Some("&Codd&P".into());
+        s.footer_even = Some("&Ceven&P".into());
+        s.footer_first = None;
+        let footers = |s: &Grid| -> Vec<String> {
+            let (leaves, _) = sheet_leaves_font(s, &data, Paper::default(), &PrintSetup::default());
+            let of = |t: &str| t.starts_with("odd") || t.starts_with("even");
+            leaves.iter().take(3).map(|l| l.pieces.iter().find(|p| of(&p.text)).map_or(String::new(), |p| p.text.clone())).collect()
+        };
+        assert_eq!(footers(&s), ["odd1", "odd2", "odd3"]);
+        s.hf_diff_first = true;
+        assert_eq!(footers(&s), ["", "odd2", "odd3"]);
+        s.hf_diff_odd_even = true;
+        assert_eq!(footers(&s), ["", "even2", "odd3"]);
+    }
+
+    /// A conditional format gives the text its strike-through and italic too, and an icon that
+    /// hides the value stands where the text of the cell would
+    #[test]
+    fn a_rule_strikes_the_text_and_a_lone_icon_is_centred() {
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
+        let mut s = Grid { name: "looks".into(), ..Default::default() };
+        let centred = CellFormat { align: HAlign::Center, ..Default::default() };
+        s.set(Pos::new(0, 0), Cell { formula: None, value: Value::Number(7.0), fmt: centred });
+        let at = (Pos::new(0, 0), Pos::new(0, 0));
+        let look = book::CondLook { strike: Some(true), italic: Some(true), ..Default::default() };
+        s.cond.push(book::CondRule { range: at, kind: book::CondKind::Cmp(book::CondOp::Gt, 1.0), look });
+        let leaves = |s: &Grid| sheet_leaves_font(s, &data, Paper::default(), &PrintSetup::default()).0;
+        let l = leaves(&s);
+        let p = l[0].pieces.iter().find(|p| p.text == "7").unwrap();
+        assert!(p.strike && p.italic);
+        let left = |hide_value: bool| {
+            let mut s = s.clone();
+            let look = book::CondLook { opts: book::CondOpts { hide_value, ..Default::default() }, ..Default::default() };
+            s.cond.push(book::CondRule { range: at, kind: book::CondKind::Icons("3Arrows".into()), look });
+            leaves(&s)[0].polys.iter().flat_map(|g| g.points.iter().map(|p| p.0)).fold(f32::MAX, f32::min)
+        };
+        assert!(left(true) > left(false) + 3.0, "{} {}", left(true), left(false));
+    }
+
+    /// One step of indentation is three spaces of the standard font, at any scale and in any size of
+    /// the cell, and it is at the right of right-aligned text
+    #[test]
+    fn the_indentation_keeps_its_width_at_every_scale() {
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
+        let ends = |indent: u8, scale: u32| {
+            let mut s = Grid { name: "indent".into(), print_scale: Some(scale), ..Default::default() };
+            for (r, align) in [HAlign::Left, HAlign::Right].into_iter().enumerate() {
+                let fmt = CellFormat { align, indent, size_c: Some(2000), ..Default::default() };
+                s.set(Pos::new(r as u32, 0), Cell { formula: None, value: Value::Text("i".into()), fmt });
+            }
+            let setup = PrintSetup { default_font: "Meiryo UI".into(), default_pt: 11.0, ..Default::default() };
+            let l = &sheet_leaves_font(&s, &data, Paper::default(), &setup).0[0];
+            (l.pieces[0].x_mm, l.pieces[1].x_mm)
+        };
+        let step = 3.0 * 0.34 * 11.0 * 25.4 / 72.0;
+        for scale in [100, 50] {
+            let (plain, two) = (ends(0, scale), ends(2, scale));
+            assert!((two.0 - plain.0 - 2.0 * step).abs() < 0.01, "{scale}: {plain:?} {two:?}");
+            assert!((plain.1 - two.1 - 2.0 * step).abs() < 0.01, "{scale}: {plain:?} {two:?}");
+        }
+    }
+
+    /// The rows under a shape are counted by their heights: a tall row holds it alone
+    #[test]
+    fn a_shape_in_a_tall_row_does_not_lengthen_the_print() {
+        let mut g = Grid { name: "tall".into(), ..Default::default() };
+        g.row_height.insert(0, 200.0);
+        g.shapes_new.push(book::SheetShape { kind: "rect".into(), width_px: 40.0, height_px: 200.0, ..Default::default() });
+        assert_eq!(super::sheet::with_objects(&g, &PrintSetup::default(), (0, 0)).0, 1);
+    }
+
+    /// A rule fills a place that has no cell of its own, and gives a number its format
+    #[test]
+    fn a_rule_reaches_empty_places_and_changes_the_format() {
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
+        let mut s = Grid { name: "empty".into(), ..Default::default() };
+        for c in [0, 2] {
+            s.set(Pos::new(0, c), Cell { formula: None, value: Value::Number(7.0), fmt: Default::default() });
+        }
+        let look = book::CondLook { fill: Some("FF0000".into()), number_format: Some("0.0".into()), ..Default::default() };
+        s.cond.push(book::CondRule { range: (Pos::new(0, 0), Pos::new(0, 2)), kind: book::CondKind::Formula("TRUE".into()), look });
+        let l = &sheet_leaves_font(&s, &data, Paper::default(), &PrintSetup::default()).0[0];
+        assert_eq!(l.fills.iter().filter(|f| f.rgb == (1.0, 0.0, 0.0)).count(), 3);
+        assert_eq!(l.pieces.iter().filter(|p| p.text == "7.0").count(), 2);
+    }
+
     /// An icon set prints its icons: one polygon group per cell, in the colour of its level,
     /// inside the cell; with showValue="0" the number is not printed but the icon is.
     #[test]
@@ -3553,7 +3667,7 @@ mod tests {
             areas: vec![(Pos::new(0, 0), Pos::new(2, 0))],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), cond: None,
             default_font: String::new(),
             as_libreoffice: false,
         });
@@ -3565,7 +3679,7 @@ mod tests {
             ],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), cond: None,
             default_font: String::new(),
             as_libreoffice: false,
         });
@@ -3704,7 +3818,7 @@ mod print_setup_tests {
             areas: vec![(Pos::new(0, 0), Pos::new(4, 0))],
             margins_mm: None,
             date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0,
-            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(),
+            theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), cond: None,
             default_font: String::new(),
             as_libreoffice: false,
         };
@@ -3720,11 +3834,11 @@ mod print_setup_tests {
         let s = long_sheet();
         let mut narrow = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(),
-            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 10.0, 10.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), default_font: String::new(), as_libreoffice: false },
+            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 10.0, 10.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), cond: None, default_font: String::new(), as_libreoffice: false },
             &mut narrow).unwrap();
         let mut wide = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(),
-            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 100.0, 100.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), default_font: String::new(), as_libreoffice: false },
+            &PrintSetup { areas: Vec::new(), margins_mm: Some((10.0, 10.0, 100.0, 100.0)) , date1904: false, col_basis: book::ColBasis::default(), default_pt: 11.0, theme: Vec::new(), cell_styles: Vec::new(), sparklines: Vec::new(), cond: None, default_font: String::new(), as_libreoffice: false },
             &mut wide).unwrap();
         assert!(pages(&wide) > pages(&narrow), "余白が紙の枚数に効いていない");
     }

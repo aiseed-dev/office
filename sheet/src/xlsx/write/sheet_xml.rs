@@ -545,7 +545,7 @@ pub(super) fn after_rows(w: &mut Out, sh: &Sheet, looks: &StylesOut) {
 }
 
 /// The conditional formats. The parts that only the newer `x14` namespace has go to `x14_ext`
-pub(super) fn conditional(body: &mut String, x14_ext: &mut String, sh: &Sheet, looks: &StylesOut) {
+pub(super) fn conditional(body: &mut String, x14_ext: &mut String, sh: &Sheet, looks: &StylesOut, theme: &[String]) {
     let StylesOut { dxf_list, .. } = looks;
     let dxf_off = looks.dxf_off;
     // 条件付き書式(schema では mergeCells の後・hyperlinks の前)
@@ -746,6 +746,10 @@ pub(super) fn conditional(body: &mut String, x14_ext: &mut String, sh: &Sheet, l
             let mut inner = inner;
             if r.look.opts.stop {
                 inner = inner.replacen("<cfRule ", r#"<cfRule stopIfTrue="1" "#, 1);
+            }
+            if x14_cond::is_x14(r) {
+                x14_cf.push_str(&x14_cond::rule(&inner, r, &sq, n + 1, theme));
+                continue;
             }
             if let (Some(id), false) = (&r.look.opts.x14_id, inner.contains("<extLst>")) {
                 let ext = format!(r#"<extLst><ext uri="{{B025F937-C7B1-47D3-B67F-A62EFF666E3E}}" xmlns:x14="{X14_NS}"><x14:id>{id}</x14:id></ext></extLst>"#);

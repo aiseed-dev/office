@@ -1561,6 +1561,7 @@ mod tests {
         // `[$-F800]` and `[$-F400]` name the system format, which has no language
         r"[$-F800]dddd\,\ mmmm\ d\,\ yyyy",
         r"[$-F800]dddd\,\ mmmm\ dd\,\ yyyy",
+        r"[$-F400]h:mm:ss\ AM/PM",
         // one era letter, one `AM/PM` spelling, one `q`, `y`, `yyy`, `mmmmm`
         "ge.m.d",
         // `_;` is the width of a semicolon (ECMA-376 18.8.31), so this is one section with a

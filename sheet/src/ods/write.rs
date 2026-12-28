@@ -1856,8 +1856,18 @@ fn styles_xml(book: &Book, st: &Styles) -> String {
     // The looks of conditional formats, as named cell styles
     for (i, look) in st.conds.iter().enumerate() {
         let mut cp = String::new();
-        if let Some(f) = &look.fill {
-            let _ = write!(cp, r##"<style:table-cell-properties fo:background-color="#{}"/>"##, f.to_ascii_lowercase());
+        let mut place = String::new();
+        // A pattern has no form here: its ground, or else its colour, fills the cell
+        if let Some(f) = look.fill.as_ref().or(look.hatch.as_ref().map(|h| &h.1)) {
+            let _ = write!(place, r##" fo:background-color="#{}""##, f.to_ascii_lowercase());
+        }
+        for (name, e) in ["top", "bottom", "left", "right"].iter().zip(look.edges) {
+            if let Some(e) = e {
+                let _ = write!(place, r#" fo:border-{name}="{}""#, border_value(&e));
+            }
+        }
+        if !place.is_empty() {
+            let _ = write!(cp, "<style:table-cell-properties{place}/>");
         }
         let mut tp = String::new();
         if let Some(c) = &look.color {

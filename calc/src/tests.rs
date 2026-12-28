@@ -2891,17 +2891,18 @@ mod recalc_tests {
             // 上位N(パネル)
             this.prompt = Some(("cond-top", Editor::new("2")));
             this.finish_prompt(cx);
+            // The newest rule stands first
             let rules = &this.sheet().cond;
             assert_eq!(rules.len(), 2, "{}", this.status);
             assert_eq!(
-                rules[0].kind,
+                rules[1].kind,
                 book::CondKind::Between(8.0, 15.0, false)
             );
-            assert_eq!(rules[1].kind, book::CondKind::Top(2, false));
+            assert_eq!(rules[0].kind, book::CondKind::Top(2, false));
             // 効き方(下ごしらえ込み)
-            let aux = rules[1].aux(this.sheet());
-            assert!(rules[1].hits(Pos::parse("A2").unwrap(), &book::Value::Number(20.0), &aux));
-            assert!(!rules[1].hits(Pos::parse("A4").unwrap(), &book::Value::Number(5.0), &aux));
+            let aux = rules[0].aux(this.sheet());
+            assert!(rules[0].hits(Pos::parse("A2").unwrap(), &book::Value::Number(20.0), &aux));
+            assert!(!rules[0].hits(Pos::parse("A4").unwrap(), &book::Value::Number(5.0), &aux));
             // 読めない入力は言い返す
             this.prompt = Some(("cond-between", Editor::new("abc")));
             this.finish_prompt(cx);
@@ -11514,12 +11515,12 @@ mod cf_preset_tests {
             this.pick_plain("cfg-icons-4", cx);
             let cond = &this.book.sheets[this.active].cond;
             assert_eq!(cond.len(), 3);
-            assert_eq!(cond[0].kind, book::CondKind::Bar("638EC6".into()));
-            let o = &cond[0].look.opts;
+            assert_eq!(cond[2].kind, book::CondKind::Bar("638EC6".into()));
+            let o = &cond[2].look.opts;
             assert_eq!((o.min_len, o.max_len), (Some(0), Some(100)));
             assert!(o.bar.as_ref().is_some_and(|b| b.solid && !b.border));
             assert_eq!(cond[1].kind, book::CondKind::Scale("F8696B".into(), Some("FCFCFF".into()), "63BE7B".into()));
-            assert_eq!(cond[2].kind, book::CondKind::Icons("4Arrows".into()));
+            assert_eq!(cond[0].kind, book::CondKind::Icons("4Arrows".into()));
         });
     }
 

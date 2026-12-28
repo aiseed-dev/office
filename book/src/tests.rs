@@ -2491,4 +2491,25 @@ mod fresh_sheet_tests {
         // A workbook that says nothing gives a sheet that says nothing
         assert_eq!(Book::new().fresh_sheet("X").default_row_height, None);
     }
+
+    /// `[$-F800]` is the long date of the system, whatever stands after it; `[$-F400]` its time
+    #[test]
+    fn the_system_long_date_and_time() {
+        let n = Value::Number(41902.5);
+        assert_eq!(format_value_plain(&n, Some(r"[$-F800]dddd\,\ mmmm\ dd\,\ yyyy"), false), "2014年9月20日");
+        assert_eq!(format_value_plain(&n, Some(r"[$-F400]h:mm:ss\ AM/PM"), false), "12:00:00");
+        assert_eq!(crate::datetime_names::names("en-au").lang, "en-gb");
+    }
+
+    /// A data bar whose end is a number written as a reference (`cfvo type="num" val="$D$5"`)
+    #[test]
+    fn a_point_of_a_bar_may_name_a_cell() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(4, 3), Cell::input("50"));
+        b.sheets[0].set(Pos::new(4, 4), Cell::input("20"));
+        let vos = vec![CondVo::new(CondVoKind::Num, "0"), CondVo::new(CondVoKind::Num, "$D$5")];
+        let kind = CondKind::Bar("638EC6".into()).with_vos(vos);
+        b.sheets[0].cond.push(CondRule { range: (Pos::new(4, 4), Pos::new(4, 4)), kind, look: CondLook::default() });
+        assert_eq!(b.cond_ready(0, &|_| true)[0].1.vo, [0.0, 50.0]);
+    }
 }

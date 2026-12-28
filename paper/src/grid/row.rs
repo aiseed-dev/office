@@ -339,6 +339,8 @@ impl<'a> Row<'a> {
                         &line_cell
                     }
                     None if grid.tables.iter().any(|t| t.contains(p)) => &empty,
+                    // A conditional format fills places that hold nothing too
+                    None if cond_prep.iter().any(|(rule, _)| rule.contains(p)) => &empty,
                     None => continue,
                 },
             };
@@ -352,11 +354,13 @@ impl<'a> Row<'a> {
             // 画面(calc/src/view.rs)も同じ関数を通るので、答えは必ず揃う。
             // ここは決まった答えを紙の形に写すだけ
             let ck = typeset::look::resolve_cond(cond_prep, p, &cell.value);
-            let fill = ck.fill.clone().or_else(|| tfmt.fill.clone());
+            ck.dress(&mut tfmt);
+            let value = |q| grid.cells.get(&q).map_or(Value::Empty, |c| c.value.clone());
+            ck.dress_shared(cond_prep, p, value, &mut tfmt.borders);
+            let fill = tfmt.fill.clone();
             let of_number = book::format_color(&cell.value, tfmt.number_format.as_deref()).map(String::from);
-            let colour = of_number.or_else(|| ck.color.clone()).or_else(|| tfmt.color.clone());
-            // **None は「触らない」**(セル自身の書式のまま)
-            let bold = ck.bold.unwrap_or(tfmt.bold);
+            let colour = of_number.or_else(|| tfmt.color.clone());
+            let bold = tfmt.bold;
             //
             // **カラースケールは 2026-08-14 から紙にも出る。** `ck.fill` が
             // スケールの色も返すので、塗りとして自然に乗った(前は当てはめが
@@ -365,9 +369,6 @@ impl<'a> Row<'a> {
             //
             // **紙に出ないもの**(画面には出る。ここが残る差):
             // - Icons (`ck.icon`) and data bars (`ck.bar`) are drawn, below
-            // - 斜体・下線・取り消し線(`ck.italic`/`underline`/`strike`)=
-            //   **セル自身のそれらも描いていない**ので、条件付き書式のぶんだけ
-            //   描くと食い違いがかえって増える
             // 塗りは罫線より先に敷く(線を塗り潰さない)。
             //
             // **柄とグラデーションも描きます**(2026-08-31 発注者)。前は
@@ -469,7 +470,7 @@ impl<'a> Row<'a> {
 impl Slot<'_> {
     /// The fill of the cell
     fn fill(&self, ink: &mut Ink<'_>) {
-        let Slot { row: Row { grid, y_top, .. }, p, x, ghost, fmt, ck, fill, ma_w, ma_h, page_clip, .. } = *self;
+        let Slot { row: Row { grid, y_top, .. }, p, x, ghost, fmt, fill, ma_w, ma_h, page_clip, .. } = *self;
         let in_merge = grid.merges.iter().any(|(a, b)| {
             *a != p && (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col)
         });
@@ -482,7 +483,7 @@ impl Slot<'_> {
         if in_merge || (ghost && !merge_tl) || fw <= 0.0 {
             // Filled by the merge's top-left cell; a cell running on from
             // the page before shows only its text
-        } else if let Some(g) = fmt.fill_grad.as_ref().filter(|_| ck.fill.is_none()) {
+        } else if let Some(g) = fmt.fill_grad.as_ref() {
             fill_gradient(ink, fx, y_top - ma_h, fw, ma_h, g);
         } else if let (Some(na), Some(mae)) = (gara, fill.and_then(hex_rgb)) {
             let ji = fmt.fill_bg.as_deref().and_then(hex_rgb).unwrap_or((1.0, 1.0, 1.0));
@@ -549,12 +550,14 @@ impl Slot<'_> {
 
     /// **An icon of an icon set**: the polygons of `typeset::look::icon_polys`, the
     /// same the screen paints, in a square as high as the cell's text at the left
-    /// edge of the cell. The text keeps clear of it (`icon_mm`, used below).
+    /// edge of the cell. The text keeps clear of it (`icon_mm`, used below). An icon
+    /// that stands alone is aligned as the text of the cell would be.
     fn icon(&self, ink: &mut Ink<'_>) {
-        let Slot { row: Row { y_top, rh, .. }, x, ghost, ck, icon_mm, .. } = *self;
+        let Slot { row: Row { y_top, rh, .. }, x, cw, ghost, ck, fmt, icon_mm, .. } = *self;
         if let (false, Some((glyph, c))) = (ghost, ck.icon) {
             if let Some(rgb) = hex_rgb(c) {
-                let (ix, iy) = (x + MASU_PAD_MM, y_top - (rh + icon_mm) / 2.0);
+                let room = cw - icon_mm - 2.0 * MASU_PAD_MM;
+                let (ix, iy) = (x + MASU_PAD_MM + room.max(0.0) * typeset::look::icon_place(ck, fmt.align), y_top - (rh + icon_mm) / 2.0);
                 for poly in typeset::look::icon_polys(glyph) {
                     // The paper's y runs up, the polygons' y runs down
                     let pts = poly.iter().map(|&(u, v)| (ix + u * icon_mm, iy + (1.0 - v) * icon_mm)).collect();
@@ -721,8 +724,8 @@ impl Slot<'_> {
 
     /// The value of the cell as text: how large, in which faces and on which lines, then the lines
     fn value(&self, ink: &mut Ink<'_>) {
-        let Slot { row: Row { grid, y_top, scale, date1904, fonts, haba, col_basis, default_pt, .. }, x, cell, ck, colour, ma_w, ma_h, icon_mm, page_clip, .. } = *self;
-        let mut shown = format_value(&cell.value, cell.fmt.number_format.as_deref(), date1904);
+        let Slot { row: Row { grid, y_top, scale, date1904, fonts, haba, col_basis, default_pt, default_font, as_libreoffice, .. }, x, cell, fmt, ck, colour, ma_w, ma_h, icon_mm, page_clip, .. } = *self;
+        let mut shown = format_value(&cell.value, fmt.number_format.as_deref(), date1904);
         // A bar or an icon set with showValue="0" prints no text
         if shown.is_empty() || ck.hide_value || grid.hides_zero(&cell.value) {
             return;
@@ -769,23 +772,15 @@ impl Slot<'_> {
             .position(|x| Some(x.as_str()) == cell.fmt.font.as_deref())
             .unwrap_or(0) as u8;
         let mut faces = Faces { fonts, haba, font: cell.fmt.font.clone(), fno_cell, pt, windows: col_basis.dpi == 96.0, scale };
-        // **字下げ。1段は空白3つぶん**です(ISO/IEC 29500 の `indent`:
-        // 「an increment of 1 represents 3 spaces … 3 space widths
-        // (of the normal style font)」)。2026-08-31 に測って直しました。
-        //
-        // 空白の幅はその書体から取ります。前は「1段 = 全角1字」で
-        // 数えていたので、ＭＳ 明朝なら 3分の2 しかありませんでした。
-        //
-        // **効くのは左・右・均等割付だけ**です(同じ規定。
-        // 「Only left, right, and distributed … are supported」)。
-        //
-        // 入る幅からも引きます。前は描くときだけ左を空けていたので、
-        // 字下げした行は右へはみ出していました
+        // One step of indentation is three spaces of the standard font (`book::row_fit::indent_pt`);
+        // LibreOffice scales it with the page. Only left, right and distributed text has it (ECMA-376
+        // 18.8.1), and it leaves less room for the text
         let ind = if matches!(
             cell.fmt.align,
             HAlign::Left | HAlign::Right | HAlign::Distribute | HAlign::General
         ) {
-            f32::from(cell.fmt.indent) * 3.0 * haba.ji_mm(faces.draw_fno(fno_cell, ' ') as usize, ' ', pt)
+            let step = book::row_fit::indent_pt(default_font, default_pt) * 25.4 / 72.0;
+            f32::from(cell.fmt.indent) * if as_libreoffice { step * scale } else { step }
         } else {
             0.0
         };
@@ -834,9 +829,7 @@ impl Slot<'_> {
         if gyou.is_empty() {
             return;
         }
-        // 字下げ(indent)。1段 = 全角約1字ぶん空ける — 日本の帳票は
-        // 項目の階層を字下げで見せます。**右揃えなら右から空けます**
-        // (2026-08-31 発注者。前は右揃えのとき字下げを捨てていました)
+        // The indentation of right-aligned text is at its right
         // **右揃えは結合した幅の右端に着けます**(2026-09-01 発注者)。
         // 前は自分の列の幅(`cw`)で右端を出していたので、B列とC列を
         // 結合したセルの数が B列の右端に寄り、左隣の数とぶつかって
@@ -897,13 +890,13 @@ impl Slot<'_> {
             self.turned(ink, &faces, &gyou, deg, (right, takasa), c);
             return;
         }
-        self.set_lines(ink, &faces, (&gyou, &starts), (tx, ty, naka), right, c);
+        self.set_lines(ink, &faces, (&gyou, &starts), (tx, ty, naka, ind), right, c);
     }
 
     /// The lines of a cell that is not turned: aligned or spread over its width, with the places of
     /// the wanted stretches
-    fn set_lines(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, (gyou, starts): (&[Vec<Kata>], &[bool]), (tx, mut ty, naka): (f32, f32, f32), right: bool, c: (f32, f32, f32)) {
-        let Slot { row: Row { haba, want_text, .. }, p, x, ghost, cell, bold, ma_w, .. } = *self;
+    fn set_lines(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, (gyou, starts): (&[Vec<Kata>], &[bool]), (tx, mut ty, naka, ind): (f32, f32, f32, f32), right: bool, c: (f32, f32, f32)) {
+        let Slot { row: Row { haba, want_text, .. }, p, x, ghost, cell, fmt, bold, ma_w, .. } = *self;
         // Wanted stretches of this cell's text: (key, first, count, box so far)
         let mut nobi: Vec<(String, usize, usize, Option<(f32, f32, f32, f32)>)> = want_text
             .get(&p)
@@ -931,7 +924,7 @@ impl Slot<'_> {
                 // 幅は結合したぶん(`ma_w`)で見ます — 結合の1列目の
                 // 幅で中央を出すと、題が紙の左へはみ出します
                 HAlign::Center | HAlign::CenterContinuous => x + (ma_w - w) / 2.0,
-                _ if right => x + ma_w - MASU_PAD_MM - faces.migi_haba(g),
+                _ if right => x + ma_w - MASU_PAD_MM - ind - faces.migi_haba(g),
                 _ => tx,
             };
             // The text of a cell left of this page is drawn here only
@@ -971,8 +964,8 @@ impl Slot<'_> {
                     hakaru(wx, widths[i], ty + *rz, *rp, ci);
                     ci += 1;
                     ink.text_kazari(&ch.to_string(), *rp, wx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), *f1, widths[i],
-                                    lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), 0.0,
-                                    lk.2.unwrap_or(cell.fmt.italic));
+                                    lk.3.unwrap_or(fmt.underline), lk.4.unwrap_or(fmt.strike), 0.0,
+                                    lk.2.unwrap_or(fmt.italic));
                 }
             } else {
                 for (t, rp, rf, rz, lk) in g {
@@ -989,8 +982,8 @@ impl Slot<'_> {
                             ci += 1;
                         }
                         ink.text_kazari(&kata, *rp, gx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
-                                        lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), 0.0,
-                                        lk.2.unwrap_or(cell.fmt.italic));
+                                        lk.3.unwrap_or(fmt.underline), lk.4.unwrap_or(fmt.strike), 0.0,
+                                        lk.2.unwrap_or(fmt.italic));
                         gx += w1;
                     }
                 }
@@ -1074,7 +1067,7 @@ impl Slot<'_> {
     ///
     /// 1字ずつ改行を入れて、いまの複数行の仕組みに乗せます
     fn stacked(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, shown: &str) {
-        let Slot { row: Row { y_top, haba, .. }, x, cell, colour, bold, ma_w, ma_h, page_clip, .. } = *self;
+        let Slot { row: Row { y_top, haba, .. }, x, cell, fmt, colour, bold, ma_w, ma_h, page_clip, .. } = *self;
         let Faces { pt, fno_cell, .. } = *faces;
         // The shared layout (`typeset::cellalign::tate_layout`) gives each
         // character's place; the screen draws from the same routine
@@ -1110,11 +1103,11 @@ impl Slot<'_> {
                 let shift = if wb > 0.75 * em_mm { (if open { 0.25 } else { -0.25 }) * em_mm } else { 0.0 };
                 let oy = y_top - g.y * k - em_mm / 2.0 + wb / 2.0 + shift;
                 ink.text_kazari(&g.raw.to_string(), pt, cx - (agari - 0.5) * em_mm, oy, c, bold,
-                                fno_cell, em_mm, false, false, -90.0, cell.fmt.italic);
+                                fno_cell, em_mm, false, false, -90.0, fmt.italic);
                 continue;
             }
             ink.text_kazari(&g.ch.to_string(), pt, x + g.x * k, y_top - g.y * k - em_mm * agari, c, bold,
-                            fno_cell, em_mm, cell.fmt.underline, cell.fmt.strike, 0.0, cell.fmt.italic);
+                            fno_cell, em_mm, fmt.underline, fmt.strike, 0.0, fmt.italic);
         }
     }
 
@@ -1201,7 +1194,7 @@ impl Slot<'_> {
 
     /// A turned text is one block, aligned in the cell as a whole
     fn turned(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, gyou: &[Vec<Kata>], deg: f32, (right, takasa): (bool, f32), c: (f32, f32, f32)) {
-        let Slot { row: Row { y_top, haba, .. }, x, cell, bold, ma_w, ma_h, .. } = *self;
+        let Slot { row: Row { y_top, haba, .. }, x, cell, fmt, bold, ma_w, ma_h, .. } = *self;
         let soko = y_top - ma_h;
         let (sa, ca) = deg.to_radians().sin_cos();
         let mut top = 0.0f32;
@@ -1222,8 +1215,8 @@ impl Slot<'_> {
                     // A raised letter moves away from its own, turned, baseline
                     let (px, py) = (x0 + d * ca - *rz * sa, y0 + d * sa + *rz * ca);
                     ink.text_kazari(&part, *rp, px, py, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
-                                    lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), deg,
-                                    lk.2.unwrap_or(cell.fmt.italic));
+                                    lk.3.unwrap_or(fmt.underline), lk.4.unwrap_or(fmt.strike), deg,
+                                    lk.2.unwrap_or(fmt.italic));
                     d += w1;
                 }
             }

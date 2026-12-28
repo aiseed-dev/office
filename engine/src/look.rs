@@ -31,6 +31,11 @@ pub struct CondResolved {
     pub italic: Option<bool>,
     pub underline: Option<bool>,
     pub strike: Option<bool>,
+    /// The borders at the top, bottom, left and right
+    pub edges: [Option<book::Edge>; 4],
+    pub number_format: Option<String>,
+    /// The pattern over `fill` and its colour
+    pub hatch: Option<(String, String)>,
     /// データバー(0〜1 の長さ, 棒の色 RRGGBB)。文字の下に敷く
     pub bar: Option<(f64, String)>,
     /// アイコン(出す字, 色 RRGGBB)
@@ -47,13 +52,48 @@ pub struct CondResolved {
 impl CondResolved {
     /// Lays the fill and the look of the text over the format of a cell
     pub fn dress(&self, f: &mut book::CellFormat) {
-        if self.fill.is_some() {
-            (f.fill, f.fill_grad) = (self.fill.clone(), None);
+        if let Some((pattern, colour)) = &self.hatch {
+            (f.fill_pattern, f.fill, f.fill_bg, f.fill_grad) = (Some(pattern.clone()), Some(colour.clone()), self.fill.clone(), None);
+        } else if self.fill.is_some() {
+            (f.fill_pattern, f.fill, f.fill_bg, f.fill_grad) = (None, self.fill.clone(), None, None);
+        }
+        self.dress_edges(&mut f.borders);
+        if self.number_format.is_some() {
+            f.number_format = self.number_format.clone();
         }
         if self.color.is_some() {
             f.color = self.color.clone();
         }
         for (to, from) in [(&mut f.bold, self.bold), (&mut f.italic, self.italic), (&mut f.underline, self.underline), (&mut f.strike, self.strike)] {
+            *to = from.unwrap_or(*to);
+        }
+    }
+
+    /// The edges a cell shares with the cells beside it: a rule of either cell comes before the
+    /// lines both have themselves, also when it takes the line away (Excel 16, 2026-12-28); of two
+    /// rules the one with a line. `value` gives the value of a cell
+    pub fn dress_shared(&self, cond: &[(CondRule, CondAux)], p: Pos, value: impl Fn(Pos) -> Value, b: &mut book::Borders) {
+        if !cond.iter().any(|(r, _)| r.look.edges.iter().any(|e| e.is_some())) {
+            return;
+        }
+        let beside = [
+            p.row.checked_sub(1).map(|r| Pos::new(r, p.col)),
+            Some(Pos::new(p.row + 1, p.col)),
+            p.col.checked_sub(1).map(|c| Pos::new(p.row, c)),
+            Some(Pos::new(p.row, p.col + 1)),
+        ];
+        for (k, q) in beside.into_iter().enumerate() {
+            let Some(q) = q.filter(|q| cond.iter().any(|(r, _)| r.contains(*q))) else { continue };
+            // The facing side: the bottom of the cell above, and so on
+            let Some(theirs) = resolve_cond(cond, q, &value(q)).edges[k ^ 1] else { continue };
+            if self.edges[k].is_none_or(|own| !own.on) {
+                *[&mut b.top, &mut b.bottom, &mut b.left, &mut b.right][k] = theirs;
+            }
+        }
+    }
+
+    pub fn dress_edges(&self, b: &mut book::Borders) {
+        for (to, from) in [&mut b.top, &mut b.bottom, &mut b.left, &mut b.right].into_iter().zip(self.edges) {
             *to = from.unwrap_or(*to);
         }
     }
@@ -115,6 +155,16 @@ pub fn icon_level(set: &str, level: usize) -> (&'static str, &'static str) {
 /// The icon of a share of the range (0 to 1) when the rule has no points of its own.
 pub fn icon_of(set: &str, t: f64) -> (&'static str, &'static str) {
     icon_level(set, icon_level_of(set, t))
+}
+
+/// Where the icon of a cell stands in its room, 0 at the left edge and 1 at the right. Beside a
+/// value it is at the left; an icon that hides the value follows the alignment of the cell
+pub fn icon_place(ck: &CondResolved, align: book::HAlign) -> f32 {
+    match align {
+        book::HAlign::Center if ck.hide_value => 0.5,
+        book::HAlign::Right if ck.hide_value => 1.0,
+        _ => 0.0,
+    }
 }
 
 /// Pieces of an icon, each a polygon in a unit square (x to the right, y down, 0 to 1).
@@ -236,42 +286,42 @@ pub const BAR_INSET_PT: f64 = 1.9;
 /// [`CondRule::aux`] takes statistics over the range, so it is not made
 /// again for each cell.
 ///
-/// **The later rule wins.** The xlsx `priority` is sorted when the file is
-/// read, and this keeps the order as it is. When a rule that applies has no
-/// fill, the fill is left alone and the earlier rule's answer stays. This is
-/// the same idea as the three choices of `CondLook`
+/// **The earlier rule wins** (`Sheet::cond` has the highest priority first): a later one gives only
+/// what no earlier one has given, and nothing after a rule with `stopIfTrue` (ECMA-376 18.3.1.10).
+/// A cell has one data bar and one icon at the most
 pub fn resolve_cond(prep: &[(CondRule, CondAux)], p: Pos, v: &Value) -> CondResolved {
     let mut out = CondResolved::default();
     for (rule, aux) in prep {
         if rule.hits(p, v, aux) {
             let lk = &rule.look;
-            if let Some(f) = &lk.fill {
-                out.fill = Some(f.clone());
+            if out.fill.is_none() && out.hatch.is_none() {
+                (out.fill, out.hatch) = (lk.fill.clone(), lk.hatch.clone());
             }
-            if let Some(c) = &lk.color {
-                out.color = Some(c.clone());
+            out.color = out.color.or_else(|| lk.color.clone());
+            out.bold = out.bold.or(lk.bold);
+            out.italic = out.italic.or(lk.italic);
+            out.underline = out.underline.or(lk.underline);
+            out.strike = out.strike.or(lk.strike);
+            out.edges = std::array::from_fn(|i| out.edges[i].or(lk.edges[i]));
+            out.number_format = out.number_format.or_else(|| lk.number_format.clone());
+            if lk.opts.stop {
+                break;
             }
-            out.bold = lk.bold.or(out.bold);
-            out.italic = lk.italic.or(out.italic);
-            out.underline = lk.underline.or(out.underline);
-            out.strike = lk.strike.or(out.strike);
         }
-        // バー/スケール/アイコンは「当たり外れ」ではなく物差し。
-        // hits() は必ず false を返すので、上とは排他になっている
+        // Bars, scales and icons measure the value: `hits` is false for them
         if let Some(t) = rule.scalar(p, v, aux) {
             match rule.kind.visual().unwrap_or(&rule.kind) {
+                CondKind::Bar(_) if out.bar.is_some() => {}
                 CondKind::Bar(c) => {
                     out.bar = Some((t, c.clone()));
                     let o = &rule.look.opts;
                     out.bar_lens = (o.min_len.is_some() || o.max_len.is_some()).then(|| o.bar_lens());
-                    out.hide_value = o.hide_value;
+                    out.hide_value |= o.hide_value;
                     out.bar_solid = o.bar.as_ref().is_some_and(|b| b.solid);
                 }
-                CondKind::Scale(..) => {
-                    if let Some(c) = rule.scale_color(t) {
-                        out.fill = Some(c);
-                    }
-                }
+                CondKind::Scale(..) if out.hatch.is_none() => out.fill = out.fill.or_else(|| rule.scale_color(t)),
+                CondKind::Scale(..) => {}
+                CondKind::Icons(_) if out.icon.is_some() => {}
                 CondKind::Icons(name) => {
                     // A reversed set puts the icons in the opposite order (reverse="1").
                     // A rule with points of its own hands on the level as a place between 0
@@ -287,8 +337,13 @@ pub fn resolve_cond(prep: &[(CondRule, CondAux)], p: Pos, v: &Value) -> CondReso
                     };
                     let last = CondKind::icon_count(name) as usize - 1;
                     let level = level.min(last);
-                    out.icon = Some(icon_level(name, if o.reverse { last - level } else { level }));
-                    out.hide_value = o.hide_value;
+                    // An icon of one's own, or none, for each level
+                    out.icon = match o.icons.get(level) {
+                        Some((set, _)) if set == "NoIcons" => None,
+                        Some((set, i)) => Some(icon_level(set, *i as usize)),
+                        None => Some(icon_level(name, if o.reverse { last - level } else { level })),
+                    };
+                    out.hide_value |= o.hide_value;
                 }
                 _ => {}
             }
@@ -343,14 +398,42 @@ mod tests {
         assert_eq!(resolve_cond(&p, Pos::new(0, 0), &Value::Number(50.0)).bold, None);
     }
 
+    /// The line of a rule comes before that of the cell beside it, also when the rule takes it away
     #[test]
-    fn a_later_rule_wins() {
+    fn the_edges_of_a_rule_reach_the_cells_beside_it() {
+        use book::{BStyle, Borders, Edge};
+        let red = Edge::line(BStyle::Thin, Some(0xC00000));
+        let grey = Edge::line(BStyle::Thin, Some(0x808080));
+        for (rule, want) in [(red, red), (Edge::OFF, Edge::OFF)] {
+            let look = CondLook { edges: [None, None, Some(rule), Some(rule)], ..Default::default() };
+            let cond = [(CondRule { range: (Pos::new(0, 1), Pos::new(0, 1)), kind: CondKind::Cmp(CondOp::Gt, 0.0), look }, CondAux::default())];
+            let value = |_| Value::Number(1.0);
+            for (col, k) in [(0, 3), (2, 2)] {
+                let p = Pos::new(0, col);
+                let mut b = Borders { left: grey, right: grey, top: grey, bottom: grey, ..Borders::NONE };
+                let ck = resolve_cond(&cond, p, &value(p));
+                ck.dress_shared(&cond, p, value, &mut b);
+                let got = [b.top, b.bottom, b.left, b.right];
+                for (i, e) in got.into_iter().enumerate() {
+                    assert_eq!(e, if i == k { want } else { grey }, "{col} {i}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_earlier_rule_wins_and_can_stop_the_others() {
         let s = sheet_with(&[(0, 50.0)]);
-        let p = prep(&s, vec![
-            rule(CondKind::Cmp(CondOp::Gt, 10.0), CondLook { fill: Some("FF0000".into()), ..Default::default() }),
-            rule(CondKind::Cmp(CondOp::Gt, 20.0), CondLook { fill: Some("00FF00".into()), ..Default::default() }),
-        ]);
-        assert_eq!(resolve_cond(&p, Pos::new(0, 0), &Value::Number(50.0)).fill.as_deref(), Some("00FF00"));
+        let look = |fill: &str, stop| CondLook { fill: Some(fill.into()), opts: book::CondOpts { stop, ..Default::default() }, ..Default::default() };
+        let bold = CondLook { bold: Some(true), fill: Some("00FF00".into()), ..Default::default() };
+        for stop in [false, true] {
+            let p = prep(&s, vec![
+                rule(CondKind::Cmp(CondOp::Gt, 10.0), look("FF0000", stop)),
+                rule(CondKind::Cmp(CondOp::Gt, 20.0), bold.clone()),
+            ]);
+            let got = resolve_cond(&p, Pos::new(0, 0), &Value::Number(50.0));
+            assert_eq!((got.fill.as_deref(), got.bold), (Some("FF0000"), (!stop).then_some(true)));
+        }
     }
 
     #[test]

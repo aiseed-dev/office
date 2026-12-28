@@ -7,7 +7,7 @@ use quick_xml::events::BytesStart;
 pub(super) fn conditional(s: &str, sh: &mut Sheet, dxfs: &[CondLook]) {
     let mut r = Reader::from_str(s);
     let mut buf = Vec::new();
-    let mut c = CondReader { s, sh, dxfs, sqref: Vec::new(), sqref_text: String::new(), rule: None, linked: Default::default(), ext: None };
+    let mut c = CondReader { s, sh, dxfs, sqref: Vec::new(), sqref_text: String::new(), rule: None, linked: Default::default(), ext: None, order: Vec::new() };
     loop {
         let at = r.buffer_position() as usize;
         let ev = r.read_event_into(&mut buf);
@@ -31,6 +31,11 @@ pub(super) fn conditional(s: &str, sh: &mut Sheet, dxfs: &[CondLook]) {
         }
         buf.clear();
     }
+    // The highest priority (the lowest number) comes first; the file has them in any order
+    let mut at: Vec<usize> = (0..c.order.len()).collect();
+    at.sort_by_key(|i| c.order[*i]);
+    let mut rules: Vec<Option<CondRule>> = std::mem::take(&mut sh.cond).into_iter().map(Some).collect();
+    sh.cond = at.into_iter().filter_map(|i| rules[i].take()).collect();
 }
 
 struct CondReader<'a> {
@@ -46,6 +51,8 @@ struct CondReader<'a> {
     /// rules in `Sheet::cond` that name each GUID
     linked: std::collections::HashMap<String, std::ops::Range<usize>>,
     ext: Option<Extension>,
+    /// The priority of each rule of `Sheet::cond`
+    order: Vec<i64>,
 }
 
 /// The `x14:conditionalFormatting` that is open
@@ -55,6 +62,10 @@ struct Extension {
     /// The ids of its rules, and whether all its rules went into the model
     ids: Vec<String>,
     used: bool,
+    /// The rules that stand only here, and their ranges (`xm:sqref`, after them)
+    rules: Vec<Rule>,
+    sqref: String,
+    in_sqref: bool,
 }
 
 /// What a rule is, as far as its attributes say it
@@ -74,10 +85,13 @@ enum Head {
 struct Rule {
     head: Head,
     at: usize,
+    priority: i64,
     dxf: Option<usize>,
     opts: CondOpts,
     formulas: Vec<String>,
     in_formula: bool,
+    /// Inside an `x14:cfvo`, whose value is an `xm:f`
+    in_point: bool,
     colors: Vec<String>,
     points: Vec<(String, String, bool)>,
     icons: Option<String>,
@@ -95,6 +109,8 @@ struct ExtRule {
     bar: BarExt,
     min_len: Option<u32>,
     max_len: Option<u32>,
+    /// Where its `x14:dxf` starts and ends in the sheet
+    dxf: (usize, usize),
 }
 
 fn flag(e: &BytesStart, k: &str, default: bool) -> bool {
@@ -128,7 +144,7 @@ impl CondReader<'_> {
         let (n, x14) = (local(full.as_ref()), full.as_ref().starts_with(b"x14:"));
         match n {
             b"conditionalFormatting" if x14 => {
-                self.ext = Some(Extension { at, ids: Vec::new(), used: true });
+                self.ext = Some(Extension { at, ids: Vec::new(), used: true, rules: Vec::new(), sqref: String::new(), in_sqref: false });
                 self.sqref.clear();
             }
             b"conditionalFormatting" => {
@@ -136,18 +152,30 @@ impl CondReader<'_> {
                 self.sqref = ranges(&self.sqref_text);
             }
             b"cfRule" => self.rule = Some(Rule::new(e, at, x14)),
-            _ => {
-                if let Some(rule) = &mut self.rule {
+            _ => match (&mut self.rule, &mut self.ext) {
+                (Some(rule), _) => {
+                    if let (Some(x), b"dxf") = (&mut rule.ext, n) {
+                        x.dxf.0 = at;
+                    }
                     rule.child(e, n, x14);
                 }
-            }
+                (None, Some(ext)) => ext.in_sqref = n == b"sqref",
+                _ => {}
+            },
         }
     }
 
     fn text(&mut self, t: &str) {
-        let Some(rule) = &mut self.rule else { return };
+        let Some(rule) = &mut self.rule else {
+            if let Some(ext) = self.ext.as_mut().filter(|x| x.in_sqref) {
+                ext.sqref.push_str(t);
+            }
+            return;
+        };
         if rule.in_link {
             rule.link.push_str(t.trim());
+        } else if let (true, Some(p)) = (rule.in_point && rule.in_formula, rule.points.last_mut()) {
+            p.1.push_str(t);
         } else if let (true, Some(f)) = (rule.in_formula, rule.formulas.last_mut()) {
             f.push_str(t);
         }
@@ -166,7 +194,11 @@ impl CondReader<'_> {
             },
             _ => {
                 if let Some(rule) = &mut self.rule {
-                    rule.in_formula &= n != b"formula";
+                    rule.in_formula &= !matches!(n, b"formula" | b"f");
+                    rule.in_point &= n != b"cfvo";
+                    if let (Some(x), b"dxf") = (&mut rule.ext, n) {
+                        x.dxf.1 = to;
+                    }
                     rule.in_link &= n != b"id";
                 }
             }
@@ -175,22 +207,23 @@ impl CondReader<'_> {
 
     /// Puts a whole rule into the model; the text of its element ends at `to`
     fn close(&mut self, rule: Rule, to: usize) {
-        if let Some(x) = rule.ext {
-            return self.extend(x);
+        if let Some(x) = &rule.ext {
+            if self.linked.contains_key(&x.id) {
+                self.extend(rule.ext.unwrap_or_default());
+            } else if let Some(ext) = &mut self.ext {
+                ext.ids.push(x.id.clone());
+                ext.rules.push(rule);
+            }
+            return;
         }
         let before = self.sh.cond.len();
         if let Some(kind) = rule.kind() {
             let mut look = rule.dxf.and_then(|i| self.dxfs.get(i).cloned()).unwrap_or_default();
             look.src_dxf = rule.dxf.filter(|&i| i < self.dxfs.len());
             look.opts = rule.opts;
-            // One rule for each range of the `sqref`. Its formula was written for the top left cell
-            // of the rectangle around all of them
-            let top = self.sqref.iter().map(|r| r.0.row.min(r.1.row)).min().unwrap_or(0) as i64;
-            let left = self.sqref.iter().map(|r| r.0.col.min(r.1.col)).min().unwrap_or(0) as i64;
-            self.sh.cond.extend(self.sqref.iter().map(|&range| {
-                let kind = kind.moved(range.0.row as i64 - top, range.0.col as i64 - left);
-                CondRule { range, kind, look: look.clone() }
-            }));
+            let sqref = std::mem::take(&mut self.sqref);
+            self.put(kind, look, &sqref, rule.priority);
+            self.sqref = sqref;
         } else if !self.sqref.is_empty() {
             // A rule that cannot be held is kept as the file wrote it
             let text = format!("<conditionalFormatting sqref=\"{}\">{}</conditionalFormatting>", self.sqref_text, &self.s[rule.at..to]);
@@ -200,6 +233,18 @@ impl CondReader<'_> {
         if !rule.link.is_empty() && !put.is_empty() {
             self.linked.insert(rule.link, put);
         }
+    }
+
+    /// One rule for each range of the `sqref`. Its formula was written for the top left cell of the
+    /// rectangle around all of them
+    fn put(&mut self, kind: CondKind, look: CondLook, sqref: &[(Pos, Pos)], priority: i64) {
+        let top = sqref.iter().map(|r| r.0.row.min(r.1.row)).min().unwrap_or(0) as i64;
+        let left = sqref.iter().map(|r| r.0.col.min(r.1.col)).min().unwrap_or(0) as i64;
+        self.sh.cond.extend(sqref.iter().map(|&range| {
+            let kind = kind.moved(range.0.row as i64 - top, range.0.col as i64 - left);
+            CondRule { range, kind, look: look.clone() }
+        }));
+        self.order.resize(self.sh.cond.len(), priority);
     }
 
     /// The extension goes to the rules that name it
@@ -228,7 +273,16 @@ impl CondReader<'_> {
     /// The end of an `x14:conditionalFormatting`. What the model holds is written again from the
     /// model; the rest is kept, named by a rule of the model or on its own
     fn close_extension(&mut self, x: Extension, to: usize) {
-        if x.used {
+        let sqref = ranges(&x.sqref);
+        let kinds: Option<Vec<CondKind>> = x.rules.iter().map(Rule::kind_alone).collect();
+        if let (true, false, Some(kinds)) = (x.used, sqref.is_empty() && !x.rules.is_empty(), kinds) {
+            for (rule, kind) in x.rules.into_iter().zip(kinds) {
+                let (from, to) = rule.ext.as_ref().map_or((0, 0), |e| e.dxf);
+                let dxf = strip_rev_attrs(self.s.get(from..to).unwrap_or(""));
+                let mut look = x14_look(&dxf, &[]).unwrap_or_default();
+                look.opts = CondOpts { x14: Some(dxf), ..rule.opts };
+                self.put(kind, look, &sqref, rule.priority);
+            }
             return;
         }
         let named = |id: &String| self.sh.cond.iter().any(|c| c.look.opts.x14_id.as_ref() == Some(id));
@@ -237,16 +291,23 @@ impl CondReader<'_> {
     }
 }
 
+/// The look of an `x14:dxf`, the text of the element
+pub(in crate::xlsx) fn x14_look(dxf: &str, theme: &[String]) -> Option<CondLook> {
+    parse_dxfs(&format!("<dxfs>{}</dxfs>", dxf.replace("x14:dxf", "dxf")), theme).pop()
+}
+
 impl Rule {
     fn new(e: &BytesStart, at: usize, x14: bool) -> Rule {
         let kind = attr(e, "type").unwrap_or_default();
         Rule {
             head: Head::new(e, &kind),
             at,
+            priority: number(e, "priority").unwrap_or(i64::MAX),
             dxf: number(e, "dxfId"),
             opts: CondOpts { stop: flag(e, "stopIfTrue", false), ..Default::default() },
             formulas: Vec::new(),
             in_formula: false,
+            in_point: false,
             colors: Vec::new(),
             points: Vec::new(),
             icons: None,
@@ -262,8 +323,10 @@ impl Rule {
             x.child(e, n);
         }
         match n {
-            b"formula" => {
-                self.formulas.push(String::new());
+            b"formula" | b"f" => {
+                if !self.in_point {
+                    self.formulas.push(String::new());
+                }
                 self.in_formula = true;
             }
             b"id" if x14 => {
@@ -277,15 +340,16 @@ impl Rule {
             }
             b"iconSet" => {
                 self.icons = attr(e, "iconSet");
-                if !x14 {
-                    self.opts.hide_value = !flag(e, "showValue", true);
-                    self.opts.reverse = flag(e, "reverse", false);
-                    self.opts.not_percent = !flag(e, "percent", true);
-                }
+                self.opts.hide_value = !flag(e, "showValue", true);
+                self.opts.reverse = flag(e, "reverse", false);
+                self.opts.not_percent = !flag(e, "percent", true);
             }
+            // An icon of one's own for a level
+            b"cfIcon" => self.opts.icons.push((attr(e, "iconSet").unwrap_or_default(), number(e, "iconId").unwrap_or(0))),
             b"cfvo" => {
                 let text = |k: &str| attr(e, k).unwrap_or_default();
                 self.points.push((text("type"), text("val"), attr(e, "gte").as_deref() != Some("0")));
+                self.in_point = x14;
             }
             // A theme colour is resolved when the theme is known (`resolve_theme_colours`)
             b"color" => {
@@ -294,6 +358,12 @@ impl Rule {
             }
             _ => {}
         }
+    }
+
+    /// The kind of a rule that stands only in the extension. Bars and scales are written there in
+    /// another way and are not held
+    fn kind_alone(&self) -> Option<CondKind> {
+        if matches!(self.head, Head::Bar | Head::Scale) { None } else { self.kind() }
     }
 
     fn kind(&self) -> Option<CondKind> {
@@ -410,7 +480,6 @@ impl ExtRule {
             b"negativeFillColor" => bar.neg_fill = rgb_of(e),
             b"negativeBorderColor" => bar.neg_border_color = rgb_of(e),
             b"axisColor" => bar.axis_color = rgb_of(e),
-            // Icons of one's own choice for an icon set: not kept
             _ => {}
         }
     }

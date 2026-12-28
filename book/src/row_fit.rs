@@ -125,6 +125,34 @@ pub fn default_row_px(font: &str, pt: f32) -> Option<f32> {
     line_px(font, pt).map(f32::floor)
 }
 
+/// The width of a space (em) in the fonts Office ships, read from the fonts in PDFs that Excel 16
+/// and Word 16 made (2026-12-28). The face that stands for one here may have another
+const SPACE_EM: &[(&str, f32)] = &[
+    ("Meiryo UI", 0.34),
+    ("ＭＳ 明朝", 0.5),
+    ("ＭＳ ゴシック", 0.5),
+    ("Aptos", 0.203),
+    ("Arial", 0.278),
+    ("Calibri", 0.226),
+    ("Cambria", 0.22),
+    ("Century Gothic", 0.277),
+    ("Garamond", 0.25),
+    ("Gill Sans MT", 0.278),
+    ("Segoe UI", 0.274),
+    ("Times New Roman", 0.25),
+    ("Trebuchet MS", 0.301),
+];
+
+/// **One step of indentation (points)**: three spaces of the standard font of the book (ECMA-376
+/// 18.8.1 `indent`), whatever the font of the cell. Excel 16 prints it with this width at every
+/// scale: 11.2pt with Meiryo UI 11pt at 34% as at 100% (2026-12-28)
+pub fn indent_pt(standard: &str, pt: f32) -> f32 {
+    let k = key(standard);
+    let em = SPACE_EM.iter().find(|(n, _)| key(n) == k).map(|(_, em)| *em);
+    let pt = if pt > 0.0 { pt } else { crate::DEFAULT_CELL_PT };
+    3.0 * pt * em.unwrap_or_else(|| crate::cell_wrap::char_em(standard, ' '))
+}
+
 /// A line's height in pixels for a font that may be unnamed or unknown: the
 /// book's standard font stands in for one not measured, and Yu Gothic (what
 /// Excel sets a font with no name in) for that
@@ -177,6 +205,7 @@ fn fit_some(sh: &mut Sheet, rows: RangeInclusive<u32>, standard: Option<&(String
         sh.default_row_height = default_row_px(&std_named, std_pt).map(|px| px * 0.75);
     }
     let floor = sh.default_row_height.unwrap_or(std_line * 0.75);
+    let step = indent_pt(&std_named, std_pt);
     // The lines were measured in a workbook of Yu Gothic, where a line of the
     // standard font is the default row. Where the file's default row is a
     // pixel or two lower than a line of its standard font (MS PGothic 11pt:
@@ -199,7 +228,8 @@ fn fit_some(sh: &mut Sheet, rows: RangeInclusive<u32>, standard: Option<&(String
                 }
                 if cell.fmt.wrap && !cell.fmt.shrink {
                     let col_px = sh.col_haba_mm(p.col, basis) * 96.0 / 25.4;
-                    lines_of_in(text, font.unwrap_or(&std_named), (col_px - COLUMN_PAD_PX).max(1.0), pt * 4.0 / 3.0)
+                    let indent = if cell.fmt.indent > 0 { f32::from(cell.fmt.indent) * step / 0.75 } else { 0.0 };
+                    lines_of_in(text, font.unwrap_or(&std_named), (col_px - COLUMN_PAD_PX - indent).max(1.0), pt * 4.0 / 3.0)
                 } else {
                     1
                 }

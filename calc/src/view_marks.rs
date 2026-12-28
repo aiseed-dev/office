@@ -350,11 +350,11 @@ impl Calc {
         {
             let mut out = Vec::new();
             let merges = self.sheet().merges.clone();
-            let on_merge = |r: &&book::CondRule| {
+            let on_merge = |r: &book::CondRule| {
                 let (from, to) = r.range;
                 merges.iter().any(|(a, _)| (from.row..=to.row).contains(&a.row) && (from.col..=to.col).contains(&a.col))
             };
-            let cond: Vec<_> = self.sheet().cond.iter().filter(on_merge).map(|r| (r.clone(), r.aux(self.sheet()))).collect();
+            let cond = self.book.cond_ready(self.active, &on_merge);
             let sparklines = self.book.sparklines(self.active);
             for (a, b) in merges {
                 let rect = self.range_px(a, b);
@@ -367,9 +367,9 @@ impl Calc {
                 let mut f = cell.map(|x| x.fmt.clone()).unwrap_or_default();
                 book::table_style::dress(self.sheet(), &self.book.theme, &|n| self.book.cell_style(n), a, &mut f);
                 let v = cell.map(|x| x.value.clone()).unwrap_or(Value::Empty);
-                let mut shown = book::format_value(&v, f.number_format.as_deref(), self.book.date1904);
                 let ck = typeset::look::resolve_cond(&cond, a, &v);
                 ck.dress(&mut f);
+                let mut shown = book::format_value(&v, f.number_format.as_deref(), self.book.date1904);
                 if let Some(c) = book::format_color(&v, f.number_format.as_deref()) {
                     f.color = Some(c.into());
                 }
@@ -444,13 +444,8 @@ impl Calc {
                 if self.cursor == a && self.anchor.is_none() && !self.object_selected() {
                     d = d.border_2().border_color(chrome.accent);
                 } else {
-                    // 引いてある罫線の辺を外周に(実線で。細部の線種はセル側と同じ
-                    // 描き分けまではしない — 結合の見た目の要は「1つに見える」こと)。
-                    // **relative() は呼ばない** — この div は absolute で置いて
-                    // あり、relative() は置き場の指定を打ち消して重ね描きごと
-                    // 流してしまう(2026-08-14 発注者報告「中央に来ない」の正体。
-                    // カーソルが乗っている時だけ if 枝を通って正しく見えていた)。
-                    // absolute の親でも、中の absolute はそのまま効く
+                    // The borders lie on the outline. No `relative()` here: it would undo the
+                    // place of this absolute box
                     // The right and bottom edge of a merged cell are those of the cells on that
                     // side (a border laid on the outline sits on them, not on the top-left cell)
                     let mut bs = f.borders;
@@ -469,16 +464,12 @@ impl Calc {
                     }
                     let bs = &bs;
                     let bar = |horiz: bool, start: bool, e: book::Edge| {
-                        let col = e.color.map(rgb).unwrap_or(rgb(0x1B1B1B));
-                        let t = e.style.px().max(1.0);
-                        let b = div().absolute();
-                        let b = match (horiz, start) {
-                            (true, true) => b.left(px(0.0)).top(px(0.0)).w_full().h(px(t)),
-                            (true, false) => b.left(px(0.0)).bottom(px(0.0)).w_full().h(px(t)),
-                            (false, true) => b.top(px(0.0)).left(px(0.0)).h_full().w(px(t)),
-                            (false, false) => b.top(px(0.0)).right(px(0.0)).h_full().w(px(t)),
-                        };
-                        b.bg(col)
+                        let b = crate::view::edge_line(e, horiz);
+                        match (horiz, start) {
+                            (true, true) | (false, true) => b.left(px(0.0)).top(px(0.0)),
+                            (true, false) => b.left(px(0.0)).bottom(px(0.0)),
+                            (false, false) => b.top(px(0.0)).right(px(0.0)),
+                        }
                     };
                     let mut kids: Vec<gpui::AnyElement> = Vec::new();
                     if bs.top.on { kids.push(bar(true, true, bs.top).into_any_element()); }

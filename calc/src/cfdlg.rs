@@ -787,7 +787,8 @@ impl Calc {
         // A bar or an icon set keeps its options (what the window has no box for stays as the
         // file had it), without what belongs to the other kind
         let look = if d.cat().has_format() {
-            CondLook { opts: Default::default(), ..d.look.clone() }
+            let o = &d.look.opts;
+            CondLook { opts: book::CondOpts { stop: o.stop, x14: o.x14.clone(), ..Default::default() }, ..d.look.clone() }
         } else {
             let mut o = d.look.opts.clone();
             match d.cat() {
@@ -811,8 +812,9 @@ impl Calc {
                 match d.idx {
                     Some(i) if i < m.rules.len() => m.rules[i] = new,
                     _ => {
-                        m.rules.push(new);
-                        m.sel = m.rules.len() - 1;
+                        // A new rule has the highest priority, as in Euro-Office
+                        m.rules.insert(0, new);
+                        m.sel = 0;
                     }
                 }
                 m.sync_range(&mut meds);
@@ -824,7 +826,7 @@ impl Calc {
                 let rules = &mut self.book.sheets[self.active].cond;
                 match d.idx {
                     Some(i) if i < rules.len() => rules[i] = new,
-                    _ => rules.push(new),
+                    _ => rules.insert(0, new),
                 }
                 self.dirty = true;
                 self.status = ui::t!("cf_rule_set").into();

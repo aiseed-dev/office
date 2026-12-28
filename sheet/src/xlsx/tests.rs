@@ -1918,7 +1918,7 @@ mod link_comment_tests {
                 if name == "xl/worksheets/sheet1.xml" {
                     let s = String::from_utf8(data).unwrap().replace(
                         "</worksheet>",
-                        r#"<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="cellIs" priority="1" operator="greaterThan" id="{11111111-1111-4111-8111-111111111111}"><xm:f>Sheet2!$A$1</xm:f></x14:cfRule><xm:sqref>A1</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst></worksheet>"#,
+                        r#"<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" priority="1" id="{11111111-1111-4111-8111-111111111111}"><x14:dataBar><x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/><x14:fillColor rgb="FF638EC6"/></x14:dataBar></x14:cfRule><xm:sqref>A1</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst></worksheet>"#,
                     );
                     data = s.into_bytes();
                 }
@@ -6873,6 +6873,80 @@ mod kept_on_save {
         assert!(!sh2.contains("x14:cfIcon") && sh2.contains("<formula>$B$1</formula>"), "{sh2}");
     }
 
+    /// ECMA-376 18.3.1.10: the lowest number is the highest priority, wherever the rule stands
+    #[test]
+    fn the_rules_come_in_the_order_of_their_priority() {
+        let sheet = format!(r#"{DATA}<conditionalFormatting sqref="A1:C1"><cfRule type="cellIs" dxfId="0" priority="7" operator="greaterThan"><formula>1</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="B1"><cfRule type="cellIs" dxfId="1" priority="2" stopIfTrue="1" operator="greaterThan"><formula>1</formula></cfRule></conditionalFormatting>"#);
+        let styles = format!(r#"{FONTS}<dxfs count="2"><dxf><font><b/></font><fill><patternFill><bgColor rgb="FF00FF00"/></patternFill></fill></dxf><dxf><fill><patternFill><bgColor rgb="FFFF0000"/></patternFill></fill></dxf></dxfs>"#);
+        let (b, out) = save(&one_sheet(&sheet, &styles, &[]));
+        let back = crate::xlsx::read(Cursor::new(out)).unwrap().0;
+        for b in [&b, &back] {
+            let at: Vec<String> = b.sheets[0].cond.iter().map(|r| r.range.0.a1()).collect();
+            assert_eq!(at, ["B1", "A1"]);
+            assert_eq!(b.sheets[0].cond.iter().map(|r| r.look.opts.stop).collect::<Vec<_>>(), [true, false]);
+        }
+    }
+
+    /// The rules that Excel 2010 and later write only in the extension: one with a formula that
+    /// names another sheet, and an icon set of one's own icons
+    #[test]
+    fn the_rules_of_the_extension_alone_are_shown_and_written_again() {
+        let rule = r#"<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="expression" priority="1" id="{AAAAAAAA-0000-4000-8000-000000000001}"><xm:f>S!$A$1&lt;A1</xm:f><x14:dxf><font><b/></font><border><left style="thin"><color auto="1"/></left></border></x14:dxf></x14:cfRule><xm:sqref>A1:C1</xm:sqref></x14:conditionalFormatting>"#;
+        let icons = r#"<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="iconSet" priority="2" id="{AAAAAAAA-0000-4000-8000-000000000002}"><x14:iconSet iconSet="3Flags" showValue="0" custom="1"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="num"><xm:f>2</xm:f></x14:cfvo><x14:cfvo type="num" gte="0"><xm:f>2</xm:f></x14:cfvo><x14:cfIcon iconSet="NoIcons" iconId="0"/><x14:cfIcon iconSet="3Flags" iconId="1"/><x14:cfIcon iconSet="3Symbols2" iconId="2"/></x14:iconSet></x14:cfRule><xm:sqref>A1:C1</xm:sqref></x14:conditionalFormatting>"#;
+        let sheet = format!(r#"{DATA}<extLst><ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:conditionalFormattings>{rule}{icons}</x14:conditionalFormattings></ext></extLst>"#);
+        let src = one_sheet(&sheet, FONTS, &[]);
+        let (b, out) = save(&src);
+        let back = crate::xlsx::read(Cursor::new(out.clone())).unwrap().0;
+        for b in [&b, &back] {
+            let s = &b.sheets[0];
+            assert_eq!((s.cond.len(), s.cond_x14_raw.len()), (2, 0));
+            assert_eq!(s.cond[0].look.bold, Some(true));
+            assert_eq!(s.cond[1].look.opts.icons, [("NoIcons".to_string(), 0), ("3Flags".into(), 1), ("3Symbols2".into(), 2)]);
+            assert!(s.cond[1].look.opts.hide_value);
+            let ready = b.cond_ready(0, &|_| true);
+            let hit = |c| ready[0].0.hits(Pos::new(0, c), &Value::Number(0.0), &ready[0].1);
+            assert_eq!([hit(0), hit(1), hit(2)], [false, true, true]);
+        }
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(!sh.contains("<cfRule"), "{sh}");
+        for part in [
+            r#"<xm:f>S!$A$1&lt;A1</xm:f><x14:dxf><font><b/></font><border><left style="thin"><color auto="1"/></left></border></x14:dxf></x14:cfRule><xm:sqref>A1:C1</xm:sqref>"#,
+            r#"<x14:cfvo type="num" gte="0"><xm:f>2</xm:f></x14:cfvo><x14:cfIcon iconSet="NoIcons" iconId="0"/>"#,
+        ] {
+            assert!(sh.contains(part), "{part}\n{sh}");
+        }
+        // Another look takes the place of the one of the file
+        let mut b2 = b.clone();
+        b2.sheets[0].cond[0].look.fill = Some("FFFF00".into());
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src)), Cursor::new(&mut out2)).unwrap();
+        let sh2 = text_of(&out2, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh2.contains(r#"<x14:dxf><font><b/></font><fill><patternFill><bgColor rgb="FFFFFF00"/></patternFill></fill><border><left style="thin"><color auto="1"/></left></border></x14:dxf>"#), "{sh2}");
+    }
+
+    /// The borders, the number format and the pattern of a `dxf` are read, and written when the look
+    /// is not that of the file any more
+    #[test]
+    fn a_rule_holds_borders_a_number_format_and_a_pattern() {
+        use book::{BStyle, Edge};
+        let sheet = format!(r#"{DATA}<conditionalFormatting sqref="A1"><cfRule type="cellIs" dxfId="0" priority="1" operator="greaterThan"><formula>0</formula></cfRule></conditionalFormatting>"#);
+        let styles = format!(r#"{FONTS}<dxfs count="1"><dxf><numFmt numFmtId="183" formatCode="0&quot;人&quot;"/><fill><patternFill patternType="lightUp"><fgColor rgb="FF112233"/><bgColor rgb="FFFFFF00"/></patternFill></fill><border><left/><right style="dashed"><color rgb="FFC00000"/></right><top style="thin"><color auto="1"/></top></border></dxf></dxfs>"#);
+        let src = one_sheet(&sheet, &styles, &[]);
+        let (mut b, _) = save(&src);
+        b.sheets[0].cond[0].look.bold = Some(true);
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&b, Some(Cursor::new(src)), Cursor::new(&mut out)).unwrap();
+        let st = text_of(&out, "xl/styles.xml").unwrap();
+        assert!(st.contains(r#"formatCode="0&quot;人&quot;"/><fill><patternFill patternType="lightUp">"#), "{st}");
+        let back = crate::xlsx::read(Cursor::new(out)).unwrap().0;
+        for b in [&b, &back] {
+            let l = &b.sheets[0].cond[0].look;
+            assert_eq!(l.number_format.as_deref(), Some("0\"人\""));
+            assert_eq!((l.fill.as_deref(), l.hatch.clone()), (Some("FFFF00"), Some(("lightUp".into(), "112233".into()))));
+            assert_eq!(l.edges, [Some(Edge::line(BStyle::Thin, None)), None, Some(Edge::OFF), Some(Edge::line(BStyle::Dashed, Some(0xC00000)))]);
+        }
+    }
+
     #[test]
     fn ignored_errors_and_a_theme_tab_colour_are_kept() {
         let sheet = format!(r#"<sheetPr><tabColor theme="4"/></sheetPr>{DATA}<ignoredErrors><ignoredError sqref="A1:B1" numberStoredAsText="1"/></ignoredErrors>"#);
@@ -7470,6 +7544,32 @@ mod chart_read_tests {
         // Read again: the same chart
         let (again, _) = read(Cursor::new(z.into_inner().into_inner())).unwrap();
         assert_eq!(again.sheets[0].shapes.len(), book.sheets[0].shapes.len());
+    }
+
+    /// The ranges of a chart of a PivotTable run over the grand total and the heading of the columns:
+    /// neither is in the chart, nor in the cache that a save writes
+    #[test]
+    fn the_chart_of_a_pivot_table_leaves_out_the_total() {
+        let name = r#"<c:tx><c:strRef><c:f>Sheet1!$C$1:$C$2</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>old</c:v></c:pt></c:strCache></c:strRef></c:tx>"#;
+        let src = crate::tests_damaged::with_part(&xlsx_with_chart("barChart"), "xl/charts/chart1.xml", |x| {
+            x.replace("<c:chart>", r#"<c:pivotSource><c:name>p</c:name><c:fmtId val="0"/></c:pivotSource><c:chart>"#)
+                .replace(r#"<c:order val="0"/>"#, &format!(r#"<c:order val="0"/>{name}"#))
+                .replace(r#"<c:ptCount val="5"/>"#, r#"<c:ptCount val="4"/>"#)
+        });
+        let (mut b, _) = read(Cursor::new(&src)).unwrap();
+        for (r, t) in [(0, "heading"), (1, "sales")] {
+            b.sheets[0].set(Pos::new(r, 2), Cell::input(t));
+        }
+        crate::xlsx::refresh_read_charts(&mut b);
+        let bars = b.sheets[0].shapes.iter().filter(|s| s.kind == "rect" && s.fill.as_deref() == Some("4472C4")).count();
+        assert!(bars <= 5, "{bars} bars");
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&b, Some(Cursor::new(&src)), Cursor::new(&mut out)).unwrap();
+        let mut x = String::new();
+        zip::ZipArchive::new(Cursor::new(&out)).unwrap().by_name("xl/charts/chart1.xml").unwrap().read_to_string(&mut x).unwrap();
+        assert_eq!(x.matches(r#"<c:ptCount val="4"/>"#).count(), 2, "{x}");
+        assert!(x.contains(r#"<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>sales</c:v></c:pt></c:strCache>"#), "{x}");
+        assert!(!x.contains("<c:v>50</c:v>"), "{x}");
     }
 
     /// The ranges of a chart of the file follow inserted and deleted rows and a new sheet name, in

@@ -1768,14 +1768,21 @@ impl Calc {
         }
     }
 
+    pub(crate) fn shown_value(&self, p: Pos) -> Value {
+        self.sheet().cells.get(&p).map_or(Value::Empty, |c| c.value.clone())
+    }
+
     /// The borders and the fill colour of a cell as drawn on the screen: its own format
-    /// over the table style it lies in. The neighbours of a cell use it to draw a shared
+    /// over the table style it lies in, and the conditional formats over both. The neighbours of a cell use it to draw a shared
     /// border once and to cover the grid line between filled cells
-    pub(crate) fn edge_look(&self, p: Pos) -> (book::Borders, Option<String>) {
+    pub(crate) fn edge_look(&self, p: Pos, cond: &[(book::CondRule, book::CondAux)]) -> (book::Borders, Option<String>) {
         let cell_hold = self.shown_cell(p);
         let cell = cell_hold.as_deref();
         let mut f = cell.map(|c| c.fmt.clone()).unwrap_or_default();
         book::table_style::dress(self.sheet(), &self.book.theme, &|n| self.book.cell_style(n), p, &mut f);
+        let ck = typeset::look::resolve_cond(cond, p, &self.shown_value(p));
+        ck.dress(&mut f);
+        ck.dress_shared(cond, p, |q| self.shown_value(q), &mut f.borders);
         (f.borders, f.fill)
     }
 

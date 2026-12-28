@@ -339,26 +339,41 @@ impl Grid for Overlay<'_> {
 /// [`eval_in_book`] with `typed` (a cell and the value it is given) put in the sheet
 pub fn eval_in_book_with(book: &crate::Book, si: usize, at: Pos, formula: &str, typed: Option<(Pos, Value)>) -> Value {
     let Some(sheet) = book.sheets.get(si) else { return Value::Error("#REF!".into()) };
-    let f = formula.trim();
-    let f = f.strip_prefix('=').unwrap_or(f);
     let names = Names::of_book(book);
-    let Ok(expanded) = names.expand(f, si, at) else { return Value::Error("#ERROR!".into()) };
-    let toks = expanded.toks;
     let held: Vec<WithExtent> = book.sheets.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, s)| WithExtent::new(s)).collect();
     let others: Vec<&dyn Grid> = held.iter().map(|s| s as &dyn Grid).collect();
+    eval_beside(book, si, &names, &others, &Overlay { sheet, typed }, at, formula)
+}
+
+/// Many formulas of sheet `si`, one after the other, as [`eval_in_book`] works them out: the names
+/// and the other sheets are looked at once
+pub fn with_evaluator<R>(book: &crate::Book, si: usize, go: &mut dyn FnMut(&dyn Fn(Pos, &str) -> Value) -> R) -> R {
+    let names = Names::of_book(book);
+    let held: Vec<WithExtent> = book.sheets.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, s)| WithExtent::new(s)).collect();
+    let others: Vec<&dyn Grid> = held.iter().map(|s| s as &dyn Grid).collect();
+    let empty = Sheet::default();
+    let own = WithExtent::new(book.sheets.get(si).unwrap_or(&empty));
+    go(&|at, formula| eval_beside(book, si, &names, &others, &own, at, formula))
+}
+
+/// One formula at `at` of sheet `si`, whose cells `grid` answers for
+fn eval_beside(book: &crate::Book, si: usize, names: &Names, others: &[&dyn Grid], grid: &dyn Grid, at: Pos, formula: &str) -> Value {
+    let f = formula.trim();
+    let f = f.strip_prefix('=').unwrap_or(f);
+    let Ok(expanded) = names.expand(f, si, at) else { return Value::Error("#ERROR!".into()) };
+    let toks = expanded.toks;
     let resolved: HashMap<Pos, Value> = HashMap::new();
-    let grid = Overlay { sheet, typed };
     let mut p = P {
         t: &toks,
         i: 0,
-        sheet: &grid,
+        sheet: grid,
         resolved: &resolved,
         at,
-        others: &others,
+        others,
         sheet_at: si,
         skip_hidden: Default::default(), skip_nested: Default::default(),
         lets: Vec::new(),
-        names: Some(&names),
+        names: Some(names),
         book_path: "",
         date1904: book.date1904,
     };

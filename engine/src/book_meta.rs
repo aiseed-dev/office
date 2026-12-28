@@ -653,6 +653,8 @@ fn read_cond_op(s: &str) -> CondOp {
     COND_OPS.iter().find(|(_, v)| *v == s).map(|(k, _)| *k).unwrap_or(CondOp::Eq)
 }
 
+const COND_SIDES: [&str; 4] = ["top", "bottom", "left", "right"];
+
 /// 掛ける見た目。**三択(入・切・言わない)**なので、言わない物は書きません
 fn cond_look(l: &CondLook) -> String {
     let mut out: Vec<String> = Vec::new();
@@ -665,6 +667,24 @@ fn cond_look(l: &CondLook) -> String {
         if let Some(x) = v {
             out.push(format!("{name}={x}"));
         }
+    }
+    if let Some((pattern, c)) = &l.hatch {
+        out.push(format!("hatch={pattern}/{c}"));
+    }
+    for (name, e) in COND_SIDES.iter().zip(l.edges) {
+        match e {
+            None => {}
+            Some(e) if !e.on => out.push(format!("{name}=none")),
+            Some(e) => {
+                let c = e.color.map_or(String::new(), |c| format!("/{c:06X}"));
+                out.push(format!("{name}={}{c}", e.style.xlsx()));
+            }
+        }
+    }
+    if let Some(code) = &l.number_format {
+        // Words are parted by blanks and the cells of the table by `|`
+        let code = code.replace('%', "%25").replace(' ', "%20").replace('|', "%7C");
+        out.push(format!("format={code}"));
     }
     if l.opts != book::CondOpts::default() {
         out.push(format!("opts={}", cond_opts(&l.opts)));
@@ -685,6 +705,12 @@ fn cond_opts(o: &book::CondOpts) -> String {
     }
     if let Some(v) = o.max_len {
         w.push(format!("max:{v}"));
+    }
+    if o.x14.is_some() {
+        w.push("x14".into());
+    }
+    for (set, i) in &o.icons {
+        w.push(format!("icon:{set}/{i}"));
     }
     if let Some(b) = &o.bar {
         w.push("bar".into());
@@ -715,6 +741,8 @@ fn read_cond_opts(s: &str) -> book::CondOpts {
             "rev" => o.reverse = true,
             "nopct" => o.not_percent = true,
             "stop" => o.stop = true,
+            "x14" => o.x14 = Some(String::new()),
+            "icon" => o.icons.extend(v.and_then(|v| v.split_once('/').and_then(|(s, i)| Some((s.to_string(), i.parse().ok()?))))),
             "min" => o.min_len = v.and_then(|v| v.parse().ok()),
             "max" => o.max_len = v.and_then(|v| v.parse().ok()),
             "bar" => b = Some(book::BarExt::default()),
@@ -750,8 +778,17 @@ fn read_cond_look(s: &str) -> CondLook {
             "strike" => l.strike = Some(on(v)),
             "color" => l.color = Some(v.to_string()),
             "fill" => l.fill = Some(v.to_string()),
+            "hatch" => l.hatch = v.split_once('/').map(|(p, c)| (p.to_string(), c.to_string())),
+            "format" => l.number_format = Some(v.replace("%7C", "|").replace("%20", " ").replace("%25", "%")),
             "opts" => l.opts = read_cond_opts(v),
-            _ => {}
+            _ => {
+                let Some(i) = COND_SIDES.iter().position(|s| *s == k) else { continue };
+                let (style, c) = v.split_once('/').map_or((v, None), |(s, c)| (s, u32::from_str_radix(c, 16).ok()));
+                l.edges[i] = Some(match style {
+                    "none" => book::Edge::OFF,
+                    s => book::Edge::line(book::BStyle::from_xlsx(s), c),
+                });
+            }
         }
     }
     l
@@ -865,6 +902,19 @@ mod icon_point_tests {
     }
 
     #[test]
+    fn the_look_of_a_rule_survives_the_meta_text() {
+        use book::{BStyle, Edge};
+        let look = CondLook {
+            fill: Some("FFFF00".into()),
+            edges: [Some(Edge::line(BStyle::Dashed, Some(0x00C000))), None, Some(Edge::OFF), Some(Edge::line(BStyle::Thin, None))],
+            number_format: Some("0% |\"a b\"".into()),
+            hatch: Some(("lightUp".into(), "112233".into())),
+            ..Default::default()
+        };
+        assert_eq!(read_cond_look(&cond_look(&look)), look);
+    }
+
+    #[test]
     fn the_options_of_a_bar_and_an_icon_set_survive_the_meta_text() {
         let o = book::CondOpts {
             hide_value: true,
@@ -872,6 +922,8 @@ mod icon_point_tests {
             not_percent: true,
             stop: true,
             x14_id: None,
+            x14: Some(String::new()),
+            icons: vec![("3Flags".into(), 0), ("NoIcons".into(), 0)],
             min_len: Some(0),
             max_len: Some(100),
             bar: Some(Box::new(book::BarExt {

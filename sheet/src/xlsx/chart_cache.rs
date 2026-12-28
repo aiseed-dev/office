@@ -185,6 +185,7 @@ pub(super) fn patch_caches(xml: &str, book: &Book) -> Option<String> {
     let mut out = String::with_capacity(xml.len());
     let mut at = 0;
     let mut changed = false;
+    let pivot = xml.contains("pivotSource");
     // Every `<f>` (with or without a prefix) inside a numRef or strRef
     while let Some(rel) = find_f(&xml[at..]) {
         let (f_start, prefix) = (at + rel.0, rel.1);
@@ -215,9 +216,18 @@ pub(super) fn patch_caches(xml: &str, book: &Book) -> Option<String> {
             .strip_prefix(&format!("<{prefix}{tag}>"))
             .and_then(|_| rest.find(&format!("</{prefix}{tag}>")))
             .map(|k| k + format!("</{prefix}{tag}>").len());
-        let Some(values) = range_values(book, &formula) else {
+        let Some(mut values) = range_values(book, &formula) else {
             continue;
         };
+        if let Some(n) = old.filter(|_| pivot) {
+            let opened = |t: &str| head.rfind(&format!("<{prefix}{t}>"));
+            let kept = cache_points(&rest[..n]).0;
+            if opened("tx") > ["cat", "val", "xVal", "yVal", "bubbleSize"].iter().filter_map(|t| opened(t)).max() {
+                values = vec![Value::Text(super::chart_read::name_of(&values, true))];
+            } else {
+                super::chart_read::without_total(&mut values, kept);
+            }
+        }
         let fmt = old
             .and_then(|n| {
                 let c = &rest[..n];

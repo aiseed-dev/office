@@ -80,7 +80,7 @@ pub(super) fn draw_sheet(
         haba: board.haba.clone(),
         want_text: board.want_text.clone(),
         // Duplicates, top N and averages need the figures of their whole range
-        cond: grid.cond.iter().map(|r| (r.clone(), r.aux(grid))).collect(),
+        cond: setup.cond.clone().unwrap_or_else(|| grid.cond.iter().map(|r| (r.clone(), r.aux(grid))).collect()),
     };
     for (i, band) in bands.iter_mut().enumerate() {
         if i > 0 {
@@ -101,29 +101,39 @@ pub(super) fn draw_sheet(
     (first..board.len(), clipped, lay.margins)
 }
 
-/// How many rows and columns are printed: those with something in them, and **those a shape or a
-/// picture covers** (Excel prints the area that holds objects; checked on Excel 16.0.20527,
-/// 2026-11-04). The page of a photo ledger holds a picture 480pt wide from column A, and Excel
-/// prints the columns under it, so the part that does not fit the page goes on a page of its own
+/// How many rows and columns are printed: those with something in them, and those of [`with_objects`]
 fn printed_extent(board: &Board, grid: &Grid, setup: &PrintSetup) -> (u32, u32) {
-    let (mut rows, mut cols) = grid.print_extent();
+    let (rows, mut cols) = grid.print_extent();
     if setup.as_libreoffice {
         cols = overflow_cols(grid, setup, &board.fonts, &board.haba, rows, cols);
     }
-    let mut cover = |at: book::Pos, (dx, dy): (f32, f32), (w, h): (f32, f32)| {
-        rows = rows.max(at.row + ((dy + h) * MM_PX / ROW_MM).ceil() as u32 + 1);
-        let mut right = dx * MM_PX + w * MM_PX;
-        let mut c = at.col;
+    with_objects(grid, setup, (rows, cols))
+}
+
+/// The rows and columns to print together with **those a shape or a picture covers** (Excel prints
+/// the area that holds objects; checked on Excel 16.0.20527, 2026-11-04). The page of a photo
+/// ledger holds a picture 480pt wide from column A, and Excel prints the columns under it, so the
+/// part that does not fit the page goes on a page of its own
+pub(super) fn with_objects(grid: &Grid, setup: &PrintSetup, (mut rows, mut cols): (u32, u32)) -> (u32, u32) {
+    // The last row or column that a length reaches, from the one it begins in
+    let reach = |first: u32, last: u32, length: f32, size: &dyn Fn(u32) -> f32| {
+        let mut left = length;
+        let mut i = first;
         loop {
-            if !grid.col_hidden.contains(&c) {
-                right -= grid.col_haba_mm(c, &setup.col_basis) * setup.col_basis.col_print;
+            left -= size(i);
+            if left <= 0.01 || i >= last {
+                return i;
             }
-            if right <= 0.01 || c >= 16383 {
-                break;
-            }
-            c += 1;
+            i += 1;
         }
-        cols = cols.max(c + 1);
+    };
+    let row_mm = |r: u32| if grid.row_hidden.contains(&r) { 0.0 } else { gyou_mm(grid, r, &setup.col_basis) };
+    let col_mm = |c: u32| {
+        if grid.col_hidden.contains(&c) { 0.0 } else { grid.col_haba_mm(c, &setup.col_basis) * setup.col_basis.col_print }
+    };
+    let mut cover = |at: book::Pos, (dx, dy): (f32, f32), (w, h): (f32, f32)| {
+        rows = rows.max(reach(at.row, 1_048_575, (dy + h) * MM_PX, &row_mm) + 1);
+        cols = cols.max(reach(at.col, 16_383, (dx + w) * MM_PX, &col_mm) + 1);
     };
     for sp in grid.shapes.iter().chain(grid.shapes_new.iter()) {
         cover(sp.at, (sp.dx_px, sp.dy_px), (sp.width_px, sp.height_px));

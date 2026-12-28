@@ -247,14 +247,17 @@ impl BStyle {
             _ => &[],
         }
     }
-    /// 破線系か(画面では dashed 近似で描く。点線の刻みまでは分けない)
-    pub fn dashed(self) -> bool {
-        matches!(
-            self,
-            BStyle::Dotted | BStyle::Dashed | BStyle::DashDot | BStyle::DashDotDot
-                | BStyle::MediumDashed | BStyle::MediumDashDot | BStyle::MediumDashDotDot
-                | BStyle::SlantDashDot
-        )
+    /// The same on the screen, in pixels, as Euro-Office draws them (`getDashSegments`)
+    pub fn screen_dashes(self) -> &'static [f32] {
+        match self {
+            BStyle::Hair => &[1.0, 1.0],
+            BStyle::Dotted => &[2.0, 2.0],
+            BStyle::Dashed => &[3.0, 1.0],
+            BStyle::MediumDashed => &[9.0, 3.0],
+            BStyle::DashDot | BStyle::MediumDashDot | BStyle::SlantDashDot => &[3.0, 3.0, 9.0, 3.0],
+            BStyle::DashDotDot | BStyle::MediumDashDotDot => &[3.0, 3.0, 3.0, 3.0, 9.0, 3.0],
+            _ => &[],
+        }
     }
 }
 
@@ -1262,7 +1265,8 @@ pub struct Sheet {
     /// 開いて直すと**写しだけが変わり、Excel が見る本体は元のまま**だった
     /// (2026-08-13 に実測。返信もこちらから見えていなかった)
     pub comments: BTreeMap<Pos, CommentThread>,
-    /// 条件付き書式(cellIs だけ)。xlsx の conditionalFormatting と往復する
+    /// The conditional formats, the one of the highest priority first (`cfRule@priority`,
+    /// ECMA-376 18.3.1.10): where two rules set the same thing, the earlier one holds
     pub cond: Vec<CondRule>,
     /// The `conditionalFormatting` elements of the sheet that hold a rule the model does not
     /// understand, as the file wrote them (each one rule). Written back with the rules above
@@ -3256,12 +3260,18 @@ pub struct CondLook {
     pub italic: Option<bool>,
     pub underline: Option<bool>,
     pub strike: Option<bool>,
+    /// The borders at the top, bottom, left and right; an edge that is off takes the line of the
+    /// cell away
+    pub edges: [Option<Edge>; 4],
+    pub number_format: Option<String>,
+    /// The pattern of the fill (`patternType`) and its colour; `fill` is then the ground
+    pub hatch: Option<(String, String)>,
     /// What a data bar or an icon set holds besides its points. A rule of another kind has the
     /// default; the dxf of a file never holds it.
     pub opts: CondOpts,
     /// The number of the `dxf` of the file this look was read from. Not part of the
     /// comparison. A save points the rule at that `dxf` again when the look is as it was read,
-    /// so what the model does not hold (borders, number formats, alignment) stays
+    /// so what the model does not hold (alignment, theme colours of borders) stays
     pub src_dxf: Option<usize>,
 }
 
@@ -3273,6 +3283,9 @@ impl PartialEq for CondLook {
             && self.italic == o.italic
             && self.underline == o.underline
             && self.strike == o.strike
+            && self.edges == o.edges
+            && self.number_format == o.number_format
+            && self.hatch == o.hatch
             && self.opts == o.opts
     }
 }
@@ -3313,6 +3326,12 @@ pub struct CondOpts {
     /// The GUID (`x14:id`) that names the Excel 2010 extension of the rule, when that extension
     /// is kept as it was read (`Sheet::cond_x14_raw`) and not as a `bar`
     pub x14_id: Option<String>,
+    /// The icons of an icon set of one's own (`x14:cfIcon`): for each level the set and the number
+    /// of the icon in it; the set `NoIcons` shows none
+    pub icons: Vec<(String, u32)>,
+    /// The rule stands only in the Excel 2010 extension of the sheet, with its `x14:dxf` as the
+    /// file wrote it ("" when it has none)
+    pub x14: Option<String>,
 }
 
 impl CondOpts {
@@ -3691,8 +3710,13 @@ pub struct CondAux {
 }
 
 impl CondRule {
-    /// 下ごしらえ(必要な種類のときだけ範囲を歩く)
+    /// What the rule needs to know of its whole range, for a sheet without its workbook: a formula
+    /// that names another sheet does not hold ([`Book::cond_ready`])
     pub fn aux(&self, s: &Sheet) -> CondAux {
+        self.aux_with(s, &|p, f| crate::calc::eval_once(s, p, f))
+    }
+
+    fn aux_with(&self, s: &Sheet, eval: &dyn Fn(Pos, &str) -> Value) -> CondAux {
         let mut aux = CondAux::default();
         let (a, b) = self.range;
         match &self.kind {
@@ -3721,7 +3745,8 @@ impl CondRule {
                             match v.kind {
                                 CondVoKind::Min => aux.min,
                                 CondVoKind::Max => aux.max,
-                                CondVoKind::Num => num.unwrap_or(aux.min),
+                                // A number may be written as a reference or a formula too (`$D$5`)
+                                CondVoKind::Num if num.is_some() => num.unwrap_or(aux.min),
                                 CondVoKind::Percent => aux.min + (aux.max - aux.min) * num.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0,
                                 CondVoKind::Percentile => {
                                     // As PERCENTILE: linear between the two nearest values
@@ -3735,9 +3760,10 @@ impl CondRule {
                                         xs[i] + (xs[j] - xs[i]) * f
                                     }
                                 }
-                                CondVoKind::Formula => match crate::calc::eval_once(s, a, v.val.trim().trim_start_matches('=')) {
+                                CondVoKind::Num | CondVoKind::Formula => match eval(a, v.val.trim().trim_start_matches('=')) {
                                     Value::Number(n) => n,
-                                    _ => aux.min,
+                                    // The rule does not hold (Excel 16 draws no bar)
+                                    _ => f64::NAN,
                                 },
                             }
                         })
@@ -3853,7 +3879,7 @@ impl CondRule {
                         // 真(TRUE か 0 でない数)だけを当たりにする。
                         // 誤り・文字・空は当たらない側へ倒す — 解けなかった式で
                         // 書式を**付ける**より、付けないほうが害が小さい
-                        let hit = match crate::calc::eval_once(s, p, &moved) {
+                        let hit = match eval(p, &moved) {
                             Value::Bool(t) => t,
                             Value::Number(n) => n != 0.0,
                             _ => false,
@@ -3949,6 +3975,12 @@ impl CondRule {
         }
     }
 
+    /// Whether the place lies in the range of the rule
+    pub fn contains(&self, p: Pos) -> bool {
+        let (a, b) = self.range;
+        (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col)
+    }
+
     /// 範囲の中での位置(0=最小 〜 1=最大)。バー/スケール/アイコン用。
     /// 全部同じ値なら 1.0(Excel も満杯の棒を描く)
     pub fn scalar(&self, p: Pos, v: &Value, aux: &CondAux) -> Option<f64> {
@@ -3959,6 +3991,9 @@ impl CondRule {
         }
         let Value::Number(n) = v else { return None };
         if let CondKind::Graded(base, vos) = &self.kind {
+            if aux.vo.iter().any(|x| x.is_nan()) {
+                return None;
+            }
             if matches!(**base, CondKind::Icons(_)) {
                 // The icon is the last point the value reaches (the first point is the lowest
                 // icon); the level is handed on as a place between 0 and 1
@@ -4627,6 +4662,17 @@ impl Book {
         let added = || self.named_styles_new.iter().find(|(n, _)| Some(n.as_str()) == name).map(|(_, f)| f);
         let is = |n: &str, builtin: Option<u32>| name.map_or(builtin == Some(0), |x| n == x);
         self.named_styles.iter().find(|(n, b, _)| is(n, *b)).map(|(_, _, f)| f).or_else(added)
+    }
+
+    /// The conditional formats of sheet `si` that `wanted` takes, each with what it needs to know
+    /// of its range. Their formulas may use other sheets, names and tables
+    pub fn cond_ready(&self, si: usize, wanted: &dyn Fn(&CondRule) -> bool) -> Vec<(CondRule, CondAux)> {
+        let Some(s) = self.sheets.get(si) else { return Vec::new() };
+        let rules: Vec<&CondRule> = s.cond.iter().filter(|r| wanted(r)).collect();
+        if rules.is_empty() {
+            return Vec::new();
+        }
+        crate::calc::with_evaluator(self, si, &mut |eval| rules.iter().map(|r| ((*r).clone(), r.aux_with(s, eval))).collect())
     }
 
     /// The cell styles for a drawing that has no book at hand: [`cell_style`](Self::cell_style) of

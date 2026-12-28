@@ -17,6 +17,7 @@ mod sheet_files;
 mod sheet_xml;
 mod strings;
 mod styles_out;
+mod x14_cond;
 use drawings::Added;
 use original::Original;
 use strings::Strings;
@@ -2334,7 +2335,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 body.insert_str(pos, p);
             }
         }
-        sheet_xml::conditional(&mut body, &mut x14_ext, sh, &looks);
+        sheet_xml::conditional(&mut body, &mut x14_ext, sh, &looks, &book.theme);
         sheet_xml::validations(&mut body, sh);
         sheet_xml::links(&mut body, sh);
         // 印刷まわり(原本の原文にモデルの向き・用紙・余白を織り込む)と

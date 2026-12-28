@@ -370,12 +370,7 @@ impl Calc {
         } else {
             Default::default()
         };
-        let cond_prep: Vec<(book::CondRule, book::CondAux)> = self
-            .sheet()
-            .cond
-            .iter()
-            .map(|r| (r.clone(), r.aux(self.sheet())))
-            .collect();
+        let cond_prep = self.book.cond_ready(self.active, &|_| true);
         let (spill_from, spill_texts) = self.view_spill(&vis_cols, window);
         let sparklines = self.book.sparklines(self.active);
         // ---- 格子 ----
@@ -490,7 +485,9 @@ impl Calc {
                 // 結合に呑まれた位置は空で描く(値は左上のセルにだけある)
                 let v = if self.sheet().covered_by_merge(p) { Value::Empty }
                         else { cell.map(|x| x.value.clone()).unwrap_or(Value::Empty) };
-                // 付けた表示形式は画面に出す。出ないなら飾りでしかない
+                let ck = typeset::look::resolve_cond(&cond_prep, p, &v);
+                // The number format of a conditional format, or that of the cell
+                let code = ck.number_format.as_deref().or_else(|| cell.and_then(|x| x.fmt.number_format.as_deref()));
                 let shown = if self.show_formulas {
                     // 数式の表示。式が無いセルは値のまま
                     cell.and_then(|x| x.formula.clone())
@@ -499,11 +496,9 @@ impl Calc {
                         } else {
                             format!("={f}")
                         })
-                        .unwrap_or_else(|| book::format_value(&v,
-                            cell.and_then(|x| x.fmt.number_format.as_deref()),
-                            self.book.date1904))
+                        .unwrap_or_else(|| book::format_value(&v, code, self.book.date1904))
                 } else {
-                    book::format_value(&v, cell.and_then(|x| x.fmt.number_format.as_deref()), self.book.date1904)
+                    book::format_value(&v, code, self.book.date1904)
                 };
                 // Bool のセルはチェックボックスとして見せる(☑/☐。
                 // 空白キーで切替。Excel では TRUE/FALSE の値で見える)
@@ -567,21 +562,13 @@ impl Calc {
                 // A table's built-in style lies under the cell's own format,
                 // as on paper (`book::table_style`)
                 book::table_style::dress(self.sheet(), &self.book.theme, &|n| self.book.cell_style(n), p, &mut f);
+                ck.dress(&mut f);
+                ck.dress_shared(&cond_prep, p, |q| self.shown_value(q), &mut f.borders);
                 let mut base = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba {
                     r: 1.0, g: 1.0, b: 1.0, a: 1.0,
                 });
-                // 条件付き書式。**付けた条件は画面に出す**(出ないなら飾り)
-                // **当てはめは typeset::look の1本**(紙も同じ関数を通る)。
-                // ここは決まった答えを GPUI の形に写すだけ
-                let ck = typeset::look::resolve_cond(&cond_prep, p, &v);
-                if let Some(c) = &ck.fill {
-                    base = hex(c);
-                }
                 if found.contains(&(r, c)) {
                     base = rgb(0xFFEE80).into();
-                }
-                if ck.fill.is_some() {
-                    f.fill_grad = None;
                 }
                 let of_number = book::format_color(&v, f.number_format.as_deref());
                 let cond_color: Option<gpui::Rgba> = of_number.or(ck.color.as_deref()).map(hex);
@@ -599,14 +586,14 @@ impl Calc {
                 // A filled cell covers the grid lines on its edges (Excel hides them): the
                 // lines at its right and bottom edge take its fill, and a line at the edge
                 // of a filled neighbour takes the neighbour's fill
-                let own_filled = f.fill.is_some() || ck.fill.is_some();
+                let own_filled = f.fill.is_some();
                 let (bl_r, fill_r) = if grid_r && vis_cols.contains(&(c + 1)) {
-                    self.edge_look(Pos::new(r, c + 1))
+                    self.edge_look(Pos::new(r, c + 1), &cond_prep)
                 } else {
                     Default::default()
                 };
                 let (bl_b, fill_b) = if grid_b && visible.contains(&(r + 1)) {
-                    self.edge_look(Pos::new(r + 1, c))
+                    self.edge_look(Pos::new(r + 1, c), &cond_prep)
                 } else {
                     Default::default()
                 };
@@ -734,7 +721,6 @@ impl Calc {
                 // 使うと、外枠の上辺だけのセルで右・下の灰色の格子線まで
                 // 黒くなり、外枠が格子に化ける(発注者報告)。
                 // 辺ごとに細い線を重ねて描く
-                let ink = rgb(0x1B1B1B);
                 // A border shared by two cells is one line on the cell edge, the pixel of
                 // the grid line: each cell draws its bottom and right edges there, taking
                 // the heavier of its own edge and the neighbour's facing edge, and draws
@@ -754,48 +740,14 @@ impl Calc {
                 let (shift_r, shift_b) = (if grid_r { -1.0 } else { 0.0 }, if grid_b { -1.0 } else { 0.0 });
                 if eb.any() && in_merge.is_none() {
                     d = d.relative();
-                    // 1辺を線種どおりに描く。破線系は gpui の破線、
-                    // 二重線は1px2本(間1px)。太さは線種から(hair=細実線)
-                    let edge_bars = |e: book::Edge, horiz: bool, start: bool, shift: f32|
-                        -> Vec<gpui::AnyElement> {
-                        if !e.on {
-                            return Vec::new();
-                        }
-                        let col = e.color.map(rgb).unwrap_or(ink);
-                        let w = e.style.px().max(1.0);
-                        let place = |b: gpui::Div, off: f32| -> gpui::Div {
-                            match (horiz, start) {
-                                (true, true) => b.left(px(0.0)).top(px(off)).w_full(),
-                                (true, false) => b.left(px(0.0)).bottom(px(off)).w_full(),
-                                (false, true) => b.top(px(0.0)).left(px(off)).h_full(),
-                                (false, false) => b.top(px(0.0)).right(px(off)).h_full(),
-                            }
+                    let edge_bars = |e: book::Edge, horiz: bool, start: bool, off: f32| {
+                        let place = |b: gpui::Div| match (horiz, start) {
+                            (true, true) => b.left(px(0.0)).top(px(off)),
+                            (true, false) => b.left(px(0.0)).bottom(px(off)),
+                            (false, true) => b.top(px(0.0)).left(px(off)),
+                            (false, false) => b.top(px(0.0)).right(px(off)),
                         };
-                        let solid = |off: f32, t: f32| -> gpui::AnyElement {
-                            let b = div().absolute();
-                            let b = place(b, off);
-                            if horiz { b.h(px(t)) } else { b.w(px(t)) }
-                                .bg(col).into_any_element()
-                        };
-                        if e.style == book::BStyle::Double {
-                            return vec![solid(shift, 1.0), solid(shift + 2.0, 1.0)];
-                        }
-                        if e.style.dashed() {
-                            // 破線: 1px の破線を太さぶん重ねる
-                            return (0..w.round() as i32)
-                                .map(|i| {
-                                    let b = div().absolute();
-                                    let b = place(b, i as f32 + shift);
-                                    let b = if horiz {
-                                        b.h(px(1.0)).border_t_1()
-                                    } else {
-                                        b.w(px(1.0)).border_l_1()
-                                    };
-                                    b.border_dashed().border_color(col).into_any_element()
-                                })
-                                .collect();
-                        }
-                        vec![solid(shift, w)]
+                        e.on.then(|| place(crate::view::edge_line(e, horiz)))
                     };
                     for bar in edge_bars(eb.top, true, true, 0.0)
                         .into_iter()
@@ -882,14 +834,17 @@ impl Calc {
                 if is_num && f.align == HAlign::General {
                     d = d.justify_end();
                 }
-                // 字下げ(indent)。1段 = 全角約1字ぶん左を空ける。
-                // 右寄せのセルには掛けない(xlsx でも右寄せの indent は
-                // 右からの空きだが、まずは左の階層 — 日本の帳票の使い方)
-                if f.indent > 0 && !(is_num && f.align == HAlign::General)
-                    && f.align != HAlign::Right
-                {
-                    let pt = cell_font_px(f.size_c, self.zoom);
-                    d = d.pl(px(f32::from(f.indent) * pt * 0.9));
+                // The indentation, as on paper: at the right of right-aligned text, on both sides of
+                // distributed text (Euro-Office's `_getCellTextMetrics` too)
+                if f.indent > 0 && !(is_num && f.align == HAlign::General) {
+                    let (name, pt) = self.book.default_font.as_ref().map_or(("", 0.0), |(n, p)| (n.as_str(), *p));
+                    let step = px(f32::from(f.indent) * book::row_fit::indent_pt(name, pt) * 96.0 / 72.0 * self.zoom + 2.0 * self.zoom);
+                    d = match f.align {
+                        HAlign::Right => d.pr(step),
+                        HAlign::Distribute => d.px(step),
+                        HAlign::Left | HAlign::General => d.pl(step),
+                        _ => d,
+                    };
                 }
                 // Order of the text colour: error > condition > the colour of the cell > the default. A cell
                 // with a hyperlink is not coloured by the link: it keeps the font the file gives it, as in
@@ -991,9 +946,10 @@ impl Calc {
                     // The icon stands at the left edge of the cell, as on paper
                     // (`paper::grid`); left and centred text keeps clear of it
                     let isz = cell_font_px(f.size_c, self.zoom) * 0.95;
+                    let icon_room = self.col_px(c) - isz - self.zoom * 4.0;
                     let right_al = f.align == HAlign::Right || (f.align == HAlign::General && is_num);
                     let icon = cond_icon_element(glyph, gc, isz)
-                        .absolute().left(px(self.zoom * 2.0)).top(px((rh - isz) / 2.0));
+                        .absolute().left(px(self.zoom * 2.0 + icon_room.max(0.0) * typeset::look::icon_place(&ck, f.align))).top(px((rh - isz) / 2.0));
                     let mut d = d.relative().child(icon);
                     if !right_al && f.align != HAlign::Center {
                         d = d.pl(px(isz + 6.0 + 2.0));

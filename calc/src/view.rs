@@ -2069,9 +2069,6 @@ fn avatar_colour(name: &str) -> gpui::Rgba {
     gpui::rgb(LIST[(h % 8) as usize])
 }
 
-/// The colour of the gridlines of the sheet. The sheet keeps its white cells and its light grey
-/// lines in the dark theme, as Euro-Office does (measured in its theme-night: CACACA); only the
-/// chrome and the headings turn dark.
 /// The heavier of two edges that face each other across a cell boundary; `a` wins a tie
 pub(crate) fn heavier_edge(a: book::Edge, b: book::Edge) -> book::Edge {
     if !a.on {
@@ -2083,6 +2080,61 @@ pub(crate) fn heavier_edge(a: book::Edge, b: book::Edge) -> book::Edge {
     }
 }
 
+/// One border of a cell for the screen: a box as long as its parent, to be put on its edge.
+/// The dashes are painted here one by one: a dashed border of gpui has one pattern only, and in a
+/// box one pixel high it shows nothing when it is the border of the top or the left side
+pub(crate) fn edge_line(e: book::Edge, horiz: bool) -> gpui::Div {
+    let col = e.color.map(rgb).unwrap_or(rgb(0x1B1B1B));
+    let double = e.style == book::BStyle::Double;
+    let t = if double { 3.0 } else { e.style.px().max(1.0) };
+    let b = div().absolute();
+    let b = if horiz { b.w_full().h(px(t)) } else { b.h_full().w(px(t)) };
+    if double {
+        let one = |far: bool| {
+            let l = div().absolute().bg(col);
+            match (horiz, far) {
+                (true, false) => l.left(px(0.0)).top(px(0.0)).w_full().h(px(1.0)),
+                (true, true) => l.left(px(0.0)).bottom(px(0.0)).w_full().h(px(1.0)),
+                (false, false) => l.top(px(0.0)).left(px(0.0)).h_full().w(px(1.0)),
+                (false, true) => l.top(px(0.0)).right(px(0.0)).h_full().w(px(1.0)),
+            }
+        };
+        return b.child(one(false)).child(one(true));
+    }
+    let dashes = e.style.screen_dashes();
+    if dashes.is_empty() {
+        return b.bg(col);
+    }
+    let paint = move |at: gpui::Bounds<gpui::Pixels>, _: (), window: &mut Window, _: &mut App| {
+        // Dots as long as their gaps: one box with a pattern instead of a box for each dot
+        if dashes.len() == 2 && dashes[0] == dashes[1] && t <= dashes[0] {
+            let dot = dashes[0] * window.scale_factor();
+            window.paint_quad(gpui::fill(at, gpui::checkerboard(col, dot)));
+            return;
+        }
+        let end = f32::from(if horiz { at.size.width } else { at.size.height });
+        let mut x = 0.0;
+        for (i, len) in dashes.iter().cycle().enumerate() {
+            if x >= end {
+                break;
+            }
+            if i % 2 == 0 {
+                let len = px(len.min(end - x));
+                let (off, size) = match horiz {
+                    true => (gpui::point(px(x), px(0.0)), gpui::size(len, px(t))),
+                    false => (gpui::point(px(0.0), px(x)), gpui::size(px(t), len)),
+                };
+                window.paint_quad(gpui::fill(gpui::Bounds::new(at.origin + off, size), col));
+            }
+            x += len;
+        }
+    };
+    b.child(gpui::canvas(|_, _, _| (), paint).size_full())
+}
+
+/// The colour of the gridlines of the sheet. The sheet keeps its white cells and its light grey
+/// lines in the dark theme, as Euro-Office does (measured in its theme-night: CACACA); only the
+/// chrome and the headings turn dark.
 pub(crate) fn sheet_gridline(_dark: bool) -> u32 {
     0xCACACA
 }

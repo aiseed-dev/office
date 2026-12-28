@@ -13,6 +13,7 @@ use super::write::{esc, split_defined, SID_ATTR};
 
 mod book_parts;
 mod cond;
+pub(in crate::xlsx) use cond::x14_look;
 mod table_styles;
 mod drawing;
 mod sheet_body;
@@ -658,6 +659,8 @@ pub(super) fn parse_dxfs(xml: &str, theme: &[String]) -> Vec<book::CondLook> {
     let mut out: Vec<CondLook> = Vec::new();
     let mut buf = Vec::new();
     let (mut in_dxfs, mut in_dxf, mut in_font, mut in_fill) = (false, false, false, false);
+    // The side of the border whose colour comes next, and the pattern of the fill
+    let (mut in_border, mut side, mut pattern) = (false, None::<usize>, None::<String>);
     let mut cur = CondLook::default();
     loop {
         match r.read_event_into(&mut buf) {
@@ -675,7 +678,31 @@ pub(super) fn parse_dxfs(xml: &str, theme: &[String]) -> Vec<book::CondLook> {
                     cur = CondLook::default();
                 }
                 b"font" if in_dxf => in_font = true,
-                b"fill" if in_dxf => in_fill = true,
+                b"fill" if in_dxf => (in_fill, pattern) = (true, None),
+                b"border" if in_dxf => (in_border, side) = (true, None),
+                b"numFmt" if in_dxf => cur.number_format = attr_un(&e, "formatCode"),
+                b"patternFill" if in_fill => {
+                    pattern = attr(&e, "patternType").filter(|p| !matches!(p.as_str(), "none" | "solid"));
+                }
+                // The colour of the lines of a pattern; `bgColor` is its ground
+                b"fgColor" if in_fill && pattern.is_some() => {
+                    let c = colour(&e, theme).map_or("000000".to_string(), |(c, _)| c);
+                    cur.hatch = pattern.take().map(|p| (p, c));
+                }
+                b"color" if in_border => {
+                    let rgb = colour(&e, theme).and_then(|(c, _)| u32::from_str_radix(&c, 16).ok());
+                    if let Some(Some(edge)) = side.map(|k| &mut cur.edges[k]) {
+                        edge.color = rgb;
+                    }
+                }
+                n @ (b"top" | b"bottom" | b"left" | b"right") if in_border => {
+                    let k = [&b"top"[..], b"bottom", b"left", b"right"].iter().position(|s| *s == n);
+                    if let Some(k) = k {
+                        let style = attr(&e, "style").filter(|s| s != "none");
+                        cur.edges[k] = Some(style.map_or(book::Edge::OFF, |s| book::Edge::line(book::BStyle::from_xlsx(&s), None)));
+                    }
+                    side = k;
+                }
                 b"color" if in_font => (cur.color, cur.color_theme) = colour(&e, theme).map_or((None, None), |(c, t)| (Some(c), t)),
                 // The colour of the fill stands in different places:
                 //   LibreOffice  <patternFill><bgColor rgb="FFDDEBF7"/>
@@ -684,7 +711,8 @@ pub(super) fn parse_dxfs(xml: &str, theme: &[String]) -> Vec<book::CondLook> {
                 // bgColor goes first, and fgColor counts when bgColor names no colour
                 b"bgColor" | b"fgColor" if in_fill => {
                     let c = colour(&e, theme);
-                    if let (Some((c, t)), true) = (c, local(e.name().as_ref()) == b"bgColor" || cur.fill.is_none()) {
+                    let ground = local(e.name().as_ref()) == b"bgColor";
+                    if let (Some((c, t)), true) = (c, ground || cur.fill.is_none()) {
                         (cur.fill, cur.fill_theme) = (Some(c), t);
                     }
                 }
@@ -713,6 +741,7 @@ pub(super) fn parse_dxfs(xml: &str, theme: &[String]) -> Vec<book::CondLook> {
                 }
                 b"font" => in_font = false,
                 b"fill" => in_fill = false,
+                b"border" => in_border = false,
                 _ => {}
             },
             _ => {}
@@ -1057,7 +1086,7 @@ pub(super) fn parse_table(xml: &str) -> Option<book::TableDef> {
 }
 
 /// The attributes of a start tag (`<name a="1" b="2">`), unprefixed ones only, as written
-fn tag_attrs(tag: &str) -> Vec<(String, String)> {
+pub(super) fn tag_attrs(tag: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut rest = tag.trim_start_matches('<');
     rest = rest.trim_start_matches(|c: char| !c.is_whitespace()).trim_start();
@@ -1758,6 +1787,10 @@ fn resolve_theme_colours(sh: &mut Sheet, theme: &[String]) {
     }
     for r in &mut sh.cond {
         fix(&mut r.kind, &rgb, &mut seen);
+        // The look of a rule of the extension was read without the theme
+        if r.look.opts.x14.is_some() {
+            book::theme::follow_look(&mut r.look, theme);
+        }
     }
     sh.theme_colors.extend(seen);
 }

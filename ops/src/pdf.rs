@@ -187,6 +187,7 @@ pub(crate) fn paper_of(s: &book::Sheet) -> paper::Paper {
 /// The print setup of a sheet: its print areas and margins, and the
 /// workbook's date system, column-width conversion and default size
 pub(crate) fn setup_of(s: &book::Sheet, b: &book::Book) -> paper::grid::PrintSetup {
+    let at = b.sheets.iter().position(|x| x.name == s.name);
     paper::grid::PrintSetup {
         areas: s.print_areas.clone(),
         margins_mm: s.margins_mm,
@@ -195,7 +196,8 @@ pub(crate) fn setup_of(s: &book::Sheet, b: &book::Book) -> paper::grid::PrintSet
         default_pt: default_pt_of(b),
         theme: b.theme.clone(),
         cell_styles: b.cell_style_list(),
-        sparklines: b.sheets.iter().position(|x| x.name == s.name).map(|i| b.sparklines(i)).unwrap_or_default(),
+        sparklines: at.map(|i| b.sparklines(i)).unwrap_or_default(),
+        cond: at.map(|i| b.cond_ready(i, &|_| true)),
         default_font: b.default_font.as_ref().map(|(n, _)| n.clone()).unwrap_or_default(),
         as_libreoffice: b.print_as_libreoffice,
     }

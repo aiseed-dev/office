@@ -167,7 +167,17 @@ pub(super) fn number(n: f64, code: &str, ep: i64) -> String {
         return general(n);
     }
     let Some((s, sign)) = section_for(n, &numbers) else { return "########".into() };
-    let (code, _, elapsed, lcid, _) = take_brackets(&s.code);
+    let (mut code, _, elapsed, mut lcid, _) = take_brackets(&s.code);
+    // `[$-F800]` and `[$-F400]` are the long date and the time of the system: what stands after
+    // them is only for a program that does not know them
+    match lcid {
+        Some(0xF800) => {
+            let names = crate::datetime_names::names(&crate::locale_fmt::system_language());
+            (code, lcid) = (names.long_date.to_string(), Some(names.lcid));
+        }
+        Some(0xF400) => code = "h:mm:ss".into(),
+        _ => {}
+    }
     if code.trim().is_empty() {
         return if numbers.len() > 1 { String::new() } else { general(n) };
     }

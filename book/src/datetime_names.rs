@@ -348,5 +348,7 @@ pub fn names(lang: &str) -> &'static Names {
         .or_else(|| lang.split_once('-').and_then(|(base, _)| {
             TABLE.iter().find(|n| n.lang.eq_ignore_ascii_case(base))
         }))
+        // English has only the two branches
+        .or_else(|| lang.to_ascii_lowercase().starts_with("en").then(|| TABLE.iter().find(|n| n.lang == "en-gb")).flatten())
         .unwrap_or(&TABLE[0])
 }
