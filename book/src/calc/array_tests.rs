@@ -263,6 +263,28 @@ fn a_spill_moves_with_rows_and_columns() {
 }
 
 #[test]
+fn a_reference_that_names_its_own_sheet_is_a_plain_one() {
+    let mut b = crate::Book::default();
+    b.sheets.push(Sheet { name: "予 定".into(), ..Default::default() });
+    b.sheets.push(Sheet { name: "S2".into(), ..Default::default() });
+    let mut put = |i: usize, at: &str, v: &str| b.sheets[i].set(Pos::parse(at).unwrap(), Cell::input(v));
+    // Calculated in the order of the references, not of the cells
+    put(0, "A1", "='予 定'!A2+1");
+    put(0, "A2", "='予 定'!A3+1");
+    put(0, "A3", "5");
+    put(0, "B1", "=SUM('予 定'!A1:A3)");
+    // Circles, which grew with every calculation
+    put(1, "A1", "=S2!A1+1");
+    put(1, "C2", "=SUM(s2!C1:C3)");
+    put(1, "D1", "=S2!A3*2");
+    crate::calc::recalc_all(&mut b);
+    crate::calc::recalc_all(&mut b);
+    let shown = |i: usize, at: &str| b.sheets[i].value(Pos::parse(at).unwrap()).display();
+    assert_eq!([shown(0, "A1"), shown(0, "A2"), shown(0, "B1")], ["7", "6", "18"]);
+    assert_eq!([shown(1, "A1"), shown(1, "C2"), shown(1, "D1")], ["#CIRC!", "#CIRC!", "0"]);
+}
+
+#[test]
 fn a_formula_beside_an_unreadable_one_is_calculated_again() {
     let mut s = Sheet::default();
     s.set(Pos::new(0, 0), Cell::input("=1/0"));

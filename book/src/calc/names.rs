@@ -229,9 +229,7 @@ impl Names {
         if !uses {
             let mut toks = toks;
             let mut spaces = spaces;
-            merge_colons(&mut toks, &mut spaces);
-            intersect(&mut toks, &mut spaces);
-            stretch_sum_range(&mut toks);
+            self.settle(&mut toks, &mut spaces, current);
             return Ok(Expanded { toks, named: false, keep: outside });
         }
         let mut w = Walk { out: Vec::new(), stack: Vec::new(), named: false, keep: outside, full: false, at, current, names: self };
@@ -251,13 +249,29 @@ impl Names {
             }
             toks.push(i.tok);
         }
-        merge_colons(&mut toks, &mut spaces);
-        intersect(&mut toks, &mut spaces);
-        stretch_sum_range(&mut toks);
+        self.settle(&mut toks, &mut spaces, current);
         // A function that this engine does not have, in the formula or inside a name
         keep |= full
             || (named && toks.windows(2).any(|w| matches!(&w[0], Tok::Name(n) if w[1] == Tok::LParen && !known_function(n))));
         Ok(Expanded { toks, named, keep })
+    }
+
+    /// Makes the references of the tokens ready. One that names the sheet of the formula itself
+    /// (`Sheet1!A1` on Sheet1) is a plain reference: its cell is calculated first, and a circle
+    /// through it is found. Read as another sheet it gave the value of the calculation before
+    fn settle(&self, toks: &mut Vec<Tok>, spaces: &mut Vec<usize>, current: usize) {
+        if let Some(own) = self.sheets.get(current) {
+            for t in toks.iter_mut() {
+                if let Tok::Sheet(n, a, z) = t {
+                    if n.eq_ignore_ascii_case(own) {
+                        *t = if a == z { Tok::Ref(*a) } else { Tok::Range(*a, *z) };
+                    }
+                }
+            }
+        }
+        merge_colons(toks, spaces);
+        intersect(toks, spaces);
+        stretch_sum_range(toks);
     }
 
     /// The cells that `src` is when it is a single reference, also through names: the sheet
