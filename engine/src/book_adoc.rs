@@ -203,6 +203,7 @@ pub fn open(path: &std::path::Path) -> Result<(Book, Vec<String>), String> {
         }
     }
     recalc_all(&mut book);
+    crate::col_fit::widen_all(&mut book);
     Ok((book, report))
 }
 

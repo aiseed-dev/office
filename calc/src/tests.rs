@@ -6091,6 +6091,45 @@ mod autofit_tests {
     use crate::*;
 
     #[gpui::test]
+    fn a_number_that_is_entered_makes_its_column_wider(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let type_in = |this: &mut Calc, at: &str, text: &str| {
+                this.cursor = Pos::parse(at).unwrap();
+                this.anchor = None;
+                this.sync_input();
+                this.input = Editor::new(text);
+                assert!(this.commit());
+            };
+            let plain = this.col_px(0);
+            type_in(this, "A1", "2026/12/31 13:05");
+            let wide = this.col_px(0);
+            assert!(wide > plain, "{plain} -> {wide}");
+            // Undo takes the width back with the cell, Redo brings both
+            this.run_cmd("undo", cx);
+            assert_eq!((this.col_px(0), this.sheet().col_mm_auto.len()), (plain, 0));
+            this.run_cmd("redo", cx);
+            assert_eq!(this.col_px(0), wide);
+            // Text runs over its neighbour and leaves the column
+            type_in(this, "B1", "a text that is longer than its column");
+            assert_eq!(this.col_px(1), plain);
+            // A column with a width that was given shows `#`
+            this.sheet_mut().col_mm.insert(2, 10.0);
+            type_in(this, "C1", "2026/12/31 13:05");
+            assert_eq!(this.sheet().col_mm[&2], 10.0);
+            // So does the number format
+            type_in(this, "D1", "46387");
+            assert_eq!(this.col_px(3), plain);
+            this.cursor = Pos::parse("D1").unwrap();
+            this.sync_input();
+            this.fmt(|f| f.number_format = Some("yyyy\"年\"m\"月\"d\"日\"".into()));
+            assert!(this.col_px(3) > plain);
+            this.run_cmd("undo", cx);
+            assert_eq!(this.col_px(3), plain);
+        });
+    }
+
+    #[gpui::test]
     fn autofitting_the_width_stops_the_overflow(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {

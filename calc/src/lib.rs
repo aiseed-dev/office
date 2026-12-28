@@ -215,6 +215,9 @@ pub(crate) enum Hikae {
     /// The third is the heights of the rows and their automatic heights (typing can make a row
     /// taller), the fourth the readings of the same cells
     Sabun(usize, Vec<(Pos, Option<book::Cell>)>, Vec<(u32, Option<f32>, Option<f32>)>, Vec<(Pos, Option<book::PhData>)>),
+    /// The widths of columns that a number made wider, and their automatic widths, beside the
+    /// cells of the same step
+    ColWidth(usize, Vec<(u32, Option<f32>, Option<f32>)>),
     /// The name of the format of the workbook (`book.format`), kept with the sheets of the
     /// step that changes the format. The number is the sheet that shows when it is taken back.
     Format(usize, Option<String>),
@@ -249,7 +252,7 @@ impl Hikae {
     /// どのシートの控えか
     pub(crate) fn sheet(&self) -> usize {
         match self {
-            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::Format(i, _) | Hikae::ReadOnlyRec(i, _) | Hikae::Theme(i, _) | Hikae::LockStructure(i, _, _) | Hikae::Pivots(i, _) | Hikae::NamesRaw(i, _) | Hikae::Layout(i, _) => *i,
+            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::ColWidth(i, _) | Hikae::Format(i, _) | Hikae::ReadOnlyRec(i, _) | Hikae::Theme(i, _) | Hikae::LockStructure(i, _, _) | Hikae::Pivots(i, _) | Hikae::NamesRaw(i, _) | Hikae::Layout(i, _) => *i,
         }
     }
 }

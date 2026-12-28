@@ -1182,6 +1182,10 @@ pub struct Sheet {
     /// work in this; the xlsx unit (digits of the default font) is turned
     /// into it when a file is read ([`ColBasis`]), and back when it is saved
     pub col_mm: BTreeMap<u32, f32>,
+    /// **The columns that were made wider for a number** (`typeset::col_fit`), with the width
+    /// they got. While the column has that width it is not one a person gave: a longer number
+    /// makes it wider again, and the look of a `.sheet.adoc` leaves it out
+    pub col_mm_auto: BTreeMap<u32, f32>,
     /// The width of every column that states none (`<col>` over the whole
     /// sheet, or `sheetFormatPr@defaultColWidth`), in millimetres. A `<col>`
     /// over the whole sheet is not spread into 16,384 columns

@@ -140,7 +140,7 @@ impl Sheet {
             self.row_xf = std::mem::take(&mut self.row_xf).into_iter().filter_map(|(r, x)| mv(r).map(|r| (r, x))).collect();
         } else {
             // The widths move with their columns, in both measures
-            for m in [&mut self.col_mm, &mut self.col_xlsx] {
+            for m in [&mut self.col_mm, &mut self.col_xlsx, &mut self.col_mm_auto] {
                 *m = m.iter().filter_map(|(c, w)| mv(*c).map(|c| (c, *w))).collect();
             }
             self.col_outline = self.col_outline.iter().filter_map(|(c, l)| mv(*c).map(|c| (c, *l))).collect();
@@ -188,6 +188,9 @@ impl Sheet {
         } else {
             if let Some(w) = self.col_mm.get(&from).copied() {
                 self.col_mm.insert(at, w);
+            }
+            if let Some(w) = self.col_mm_auto.get(&from).copied() {
+                self.col_mm_auto.insert(at, w);
             }
             if let Some(w) = self.col_xlsx.get(&from).copied() {
                 self.col_xlsx.insert(at, w);

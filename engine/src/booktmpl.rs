@@ -222,8 +222,10 @@ pub fn from_book(b: &Book) -> BookTheme {
             // workbook's conversion
             col_width: s
                 .col_mm
-                .keys()
-                .filter_map(|k| s.col_xlsx_to_write(*k, &b.col_basis).map(|w| (*k, w)))
+                .iter()
+                // A width made for a number is made again at the next opening
+                .filter(|(k, w)| s.col_mm_auto.get(k).copied() != Some(**w))
+                .filter_map(|(k, _)| s.col_xlsx_to_write(*k, &b.col_basis).map(|w| (*k, w)))
                 .collect(),
             row_height: s.row_height.iter().map(|(k, v)| (*k, *v)).collect(),
             paper_size: s.paper_size,
@@ -328,6 +330,10 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
             if sh.line_fmt(*p) == Some(&f) || f.is_plain() && sh.base_fmt.is_none() {
                 continue;
             }
+            // A date whose format is the one its text gives when it is read
+            if sh.line_fmt(*p).is_none() && sh.base_fmt.is_none() && reads_with(c, &f, b.date1904) {
+                continue;
+            }
             let n = name_of(&f, &named, &mut auto);
             match &mut run {
                 Some((a, z, name))
@@ -398,6 +404,14 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
             || t.style_at.iter().any(|(_, _, _, m)| m == n)
             || t.style_cols.iter().chain(&t.style_rows).any(|(_, _, _, m)| m == n)
     });
+}
+
+/// True for a date or a time whose cell has only the number format that reading its text gives
+/// (`2026-01-31` is read with `yyyy/m/d`): the look has nothing to say about it
+fn reads_with(c: &book::Cell, f: &CellFormat, date1904: bool) -> bool {
+    let (book::Value::Number(n), None) = (&c.value, &c.formula) else { return false };
+    let Some(code) = book::isodate::read_format(f) else { return false };
+    book::isodate::text(*n, code, date1904).and_then(|t| book::isodate::read(&t, date1904)).is_some_and(|(_, c)| c == code)
 }
 
 /// **The size a cell is written with when its text has parts of other
@@ -1771,6 +1785,22 @@ mod tests {
         b.sheets[0].landscape = true;
         b.sheets[0].margins_mm = Some((20.0, 20.0, 15.0, 15.0));
         b
+    }
+
+    #[test]
+    fn dates_that_were_read_need_no_look() {
+        let src = "= 台帳\n\n.予定\n|===\n|日 |時刻 |値\n\n|2026-01-31 |2026-01-31 13:05:07 |38:30:00\n|===\n";
+        let (mut b, _) = crate::book_adoc::parse(src).unwrap();
+        crate::col_fit::widen_all(&mut b);
+        assert!(!b.sheets[0].col_mm.is_empty(), "the column of the long date is wider");
+        assert!(from_book(&b).is_empty());
+        // Another format, or a width that a person gave, is in the look
+        let p = Pos::parse("A2").unwrap();
+        b.sheets[0].cells.get_mut(&p).unwrap().fmt.number_format = Some("m/d".into());
+        assert_eq!(from_book(&b).style_at.len(), 1);
+        b.sheets[0].cells.get_mut(&p).unwrap().fmt.number_format = Some("yyyy/m/d".into());
+        b.sheets[0].col_mm.insert(1, 50.0);
+        assert_eq!(from_book(&b).sheets[0].col_width.len(), 1);
     }
 
     #[test]

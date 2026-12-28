@@ -322,6 +322,7 @@ impl Calc {
                         ))),
                     }
                 }
+                typeset::col_fit::widen_all(&mut book);
                 let status = ui::tf!(
                     "sheets_2",
                     book.sheets.len(),

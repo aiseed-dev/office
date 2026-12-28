@@ -2518,6 +2518,9 @@ impl Calc {
         // **触るセルだけ控えます**(2026-08-31)。書式はセルの中身しか
         // 変えないので、シートを丸ごと写す必要がありません
         let mut resize = false;
+        // The number format, the font or its size changed: a number can need a wider column
+        let mut widen = false;
+        let text_look = |f: &CellFormat| (f.number_format.clone(), f.size_c, f.font.clone());
         let whole_cols = a.row == 0 && b.row >= LAST_ROW;
         let whole_rows = a.col == 0 && b.col >= LAST_COL;
         if whole_cols || whole_rows {
@@ -2571,7 +2574,9 @@ impl Calc {
             for p in keys {
                 let mut c = sh.cells[&p].clone();
                 let before = (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
+                let looked = text_look(&c.fmt);
                 f(&mut c.fmt);
+                widen |= looked != text_look(&c.fmt);
                 resize |= before != (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
                 sh.set(p, c);
             }
@@ -2585,7 +2590,9 @@ impl Calc {
                     let p = Pos::new(r, cidx);
                     let mut c = self.sheet().cell_or_line(p);
                     let before = (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
+                    let looked = text_look(&c.fmt);
                     f(&mut c.fmt);
+                    widen |= looked != text_look(&c.fmt);
                     resize |= before != (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
                     self.book.sheets[self.active].set(p, c);
                 }
@@ -2598,6 +2605,9 @@ impl Calc {
         }
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
+        if widen {
+            self.widen_cols(a, b);
+        }
         // The formula bar shows the cell as it is now (a percent turns 4 into 400%); left as it
         // was, the next commit would write the old text back
         self.sync_input();
@@ -2614,6 +2624,18 @@ impl Calc {
         book::row_fit::refit_some(sh, rows, std.as_ref(), &basis);
         if default_row.is_none() {
             sh.default_row_height = None;
+        }
+    }
+
+    /// Makes the columns wide enough for the numbers of the cells just changed, as Euro-Office
+    /// does; a column that was given a width stays (`typeset::col_fit`). Call it after the step
+    /// of Undo was made: the widths go back with it
+    pub(crate) fn widen_cols(&mut self, a: Pos, b: Pos) {
+        let si = self.active;
+        let changed = typeset::col_fit::widen(&mut self.book, si, a, b);
+        // A step that holds the whole sheet has the widths already
+        if let Some(step) = self.undo_stack.last_mut().filter(|s| !changed.is_empty() && s.iter().any(|h| matches!(h, crate::Hikae::Sabun(i, ..) if *i == si))) {
+            step.push(crate::Hikae::ColWidth(si, changed));
         }
     }
 

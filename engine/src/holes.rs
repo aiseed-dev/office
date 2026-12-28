@@ -35,6 +35,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("cells", Watch::Body),
     ("merges", Watch::Body),
     ("col_mm", Watch::Look),
+    ("col_mm_auto", Watch::Skip("数値に合わせて広げた列の幅の控え。開くときに作り直すので、adoc には書かない")),
     ("default_col_mm", Watch::Look),
     ("col_xlsx", Watch::Look),
     ("default_col_xlsx", Watch::Look),

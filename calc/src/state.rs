@@ -1039,6 +1039,11 @@ impl Calc {
     /// (取り消しと やり直しは同じ物を行き来します)
     fn ura(&self, h: &crate::Hikae) -> crate::Hikae {
         match h {
+            crate::Hikae::ColWidth(i, cols) => {
+                let sh = &self.book.sheets[*i];
+                let now = |c: u32| (c, sh.col_mm.get(&c).copied(), sh.col_mm_auto.get(&c).copied());
+                crate::Hikae::ColWidth(*i, cols.iter().map(|x| now(x.0)).collect())
+            }
             crate::Hikae::Format(i, _) => crate::Hikae::Format(*i, self.book.format.clone()),
             crate::Hikae::ReadOnlyRec(i, _) => crate::Hikae::ReadOnlyRec(*i, self.book.read_only_rec),
             crate::Hikae::Theme(i, _) => crate::Hikae::Theme(*i, self.book.theme.clone()),
@@ -1069,6 +1074,17 @@ impl Calc {
     /// 控えをシートへ当てる
     fn ateru(&mut self, h: crate::Hikae) {
         match h {
+            crate::Hikae::ColWidth(i, cols) => {
+                let sh = &mut self.book.sheets[i];
+                for (c, mm, auto) in cols {
+                    for (table, w) in [(&mut sh.col_mm, mm), (&mut sh.col_mm_auto, auto)] {
+                        match w {
+                            Some(w) => table.insert(c, w),
+                            None => table.remove(&c),
+                        };
+                    }
+                }
+            }
             crate::Hikae::Format(_, name) => self.book.format = name,
             crate::Hikae::ReadOnlyRec(_, on) => self.book.read_only_rec = on,
             crate::Hikae::Theme(_, colours) => self.book.theme = colours,
@@ -3795,6 +3811,7 @@ impl Calc {
         if wrap {
             self.refit_rows(cur.row..=cur.row);
         }
+        self.widen_cols(cur, cur);
         self.dirty = true;
         // 中身を変えたらコピーの破線は消す(Excel と同じ)
         self.clip_range = None;

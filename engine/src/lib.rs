@@ -54,6 +54,7 @@ pub mod holes;
 pub mod booktmpl;
 /// セルの中の書き方(AsciiDoc)
 pub mod cellmark;
+pub mod col_fit;
 pub mod distill;
 /// 表のセルの**見え**を決める(画面と紙が同じ答えを得るための1本)
 pub mod look;
