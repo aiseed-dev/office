@@ -76,13 +76,15 @@ fn mark_python(sheet: &mut Sheet) {
     }
 }
 
-/// The cells that the arrays of the pass before spilled into, without the cells of the formulas.
+/// The cells that the arrays of the pass before spilled into, without the cells of the formulas
+/// and without those that hold another value now: a person wrote there since.
 /// **They are not cleared yet**: a formula that reads them would see them empty, and the smaller
 /// answer would stand. An array may use these places again; the rest is cleared when all places
 /// are known ([`Pass::clear`])
 fn shadows(sheet: &Sheet, kept: &HashSet<Pos>) -> HashSet<Pos> {
-    let spills = sheet.spills.iter().filter(|(o, _)| !kept.contains(o));
-    spills.flat_map(|(o, size)| cells_of(*o, *size).filter(move |p| p != o)).collect()
+    let stays: HashSet<Pos> = kept.iter().filter_map(|o| Some((o, sheet.spills.get(o)?))).flat_map(|(o, size)| cells_of(*o, *size)).collect();
+    let own = |p: &Pos, mark: u64| sheet.cells.get(p).is_none_or(|c| c.value.is_empty() || c.value.print() == mark);
+    sheet.spilled.iter().filter(|(p, mark)| !stays.contains(p) && own(p, **mark)).map(|(p, _)| *p).collect()
 }
 
 fn cells_of(o: Pos, (h, w): (u32, u32)) -> impl Iterator<Item = Pos> {
@@ -243,7 +245,7 @@ impl<'a> Evaluator<'a> {
                 stack.push(f);
                 continue;
             }
-            let v = self.settled(&f, shown(v));
+            let v = self.settled(&f, v.map(shown));
             self.visiting.remove(&f.at);
             self.resolved.insert(f.at, v);
         }
@@ -268,15 +270,15 @@ impl<'a> Evaluator<'a> {
         }
     }
 
-    fn value(&self, f: &Frame, own: &WithExtent) -> Value {
-        let error = || Value::Error("#ERROR!".into());
-        let Some(toks) = &f.toks else { return error() };
+    /// The answer of the formula, or None when its text cannot be read
+    fn value(&self, f: &Frame, own: &WithExtent) -> Option<Value> {
+        let toks = f.toks.as_ref()?;
         let Around { others, at, book_path, date1904, names } = *self.around;
         let mut p = P {
             t: toks, i: 0, sheet: own, resolved: &self.resolved, at: f.at, others, sheet_at: at,
             skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), names: Some(names), book_path, date1904,
         };
-        p.expr().ok().filter(|_| p.i == toks.len()).unwrap_or_else(error)
+        p.expr().ok().filter(|_| p.i == toks.len())
     }
 
     /// Cells read before their formula was calculated: which cells a structured reference,
@@ -304,12 +306,12 @@ impl<'a> Evaluator<'a> {
     }
 
     /// The answer that the cell gets for the value `v` of its formula
-    fn settled(&self, f: &Frame, v: Value) -> Value {
+    fn settled(&self, f: &Frame, v: Option<Value>) -> Value {
         let held = self.sheet.value(f.at);
         // A formula that does not read here: the value the cell holds stays
-        if matches!(&v, Value::Error(e) if e == "#ERROR!") && !held.is_empty() {
-            return held;
-        }
+        let Some(v) = v else {
+            return if held.is_empty() { Value::Error("#ERROR!".into()) } else { held };
+        };
         // The same answer as from the values of the file: the file's value stands
         let same = |k: &crate::FileValue| {
             held == k.file && matches!(&k.ours, Ours::One(o) if *o == v) && f.toks.as_deref().is_some_and(|t| k.shape == shape_of(t))
@@ -374,10 +376,12 @@ impl Pass<'_> {
             Ok(rows) => rows,
             Err(e) => return self.put_origin(sheet, origin, e),
         };
-        if file_array_stands(sheet, origin, toks, &rows) {
-            if let Some(size) = sheet.spills.get(&origin) {
-                self.written.extend(cells_of(origin, *size));
-                self.spills.insert(origin, *size);
+        let old = sheet.spills.get(&origin).copied();
+        let free = old.is_none_or(|size| cells_of(origin, size).all(|p| p == origin || !self.taken(sheet, p)));
+        if free && file_array_stands(sheet, origin, toks, &rows) {
+            if let Some(size) = old {
+                self.written.extend(cells_of(origin, size));
+                self.spills.insert(origin, size);
             }
             return;
         }
@@ -474,5 +478,6 @@ impl Pass<'_> {
             self.changed = true;
             sheet.spills = std::mem::take(&mut self.spills);
         }
+        sheet.mark_spills();
     }
 }

@@ -118,6 +118,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
     let mut frozen = super::settings::parse(&settings);
     for sh in &mut book.sheets {
         sh.freeze = frozen.remove(&sh.name);
+        sh.mark_spills();
     }
     if book.sheets.is_empty() {
         book.sheets.push(Sheet::new("Sheet1"));
@@ -236,6 +237,8 @@ struct Pending {
     span: (u32, u32),
     /// Rows and columns of an array formula (ODF 19.683, 19.684)
     matrix: Option<(u32, u32)>,
+    /// The formula spills: its range follows the answer (our own mark, `write::SPILL_MARK`)
+    spills: bool,
     has_content: bool,
     /// Formatted differently from a plain cell: kept even when empty
     styled: bool,
@@ -518,7 +521,7 @@ fn start_cell(e: &BytesStart, covered: bool, null_date: Option<(i64, i64, i64)>,
     let mut cell = Cell::default();
     let mut has_content = false;
     if covered {
-        return Pending { cell, repeat, span: (1, 1), matrix: None, has_content, styled: false, runs: None, link: None, tip: None };
+        return Pending { cell, repeat, span: (1, 1), matrix: None, spills: false, has_content, styled: false, runs: None, link: None, tip: None };
     }
     if let Some(f) = attr(e, "table:formula") {
         match super::formula::to_a1(&f) {
@@ -576,7 +579,8 @@ fn start_cell(e: &BytesStart, covered: bool, null_date: Option<(i64, i64, i64)>,
     cell.fmt = fmt;
     let size = |n| attr(e, n).and_then(|v| v.parse::<u32>().ok()).filter(|&n| n > 0);
     let matrix = size("table:number-matrix-rows-spanned").zip(size("table:number-matrix-columns-spanned")).filter(|_| cell.formula.is_some());
-    Pending { cell, repeat, span, matrix, has_content, styled: false, runs: None, link: None, tip: None }
+    let spills = attr(e, "ow:spill").as_deref() == Some("true");
+    Pending { cell, repeat, span, matrix, spills, has_content, styled: false, runs: None, link: None, tip: None }
 }
 
 /// The paragraphs of a cell: the value of a string cell, or of an error
@@ -603,7 +607,8 @@ fn finish_cell(p: Pending, row: u32, col: &mut u32, row_cells: &mut Vec<(u32, Ce
         sh.merges.push((Pos::new(row, *col), Pos::new(row + p.span.0 - 1, *col + p.span.1 - 1)));
     }
     if let Some(size) = p.matrix {
-        sh.cse.insert(Pos::new(row, *col), size);
+        let to = if p.spills { &mut sh.spills } else { &mut sh.cse };
+        to.insert(Pos::new(row, *col), size);
     }
     // A styled empty cell repeated this far is the style of the rest of the
     // row, not cells someone formatted; it is not spread out

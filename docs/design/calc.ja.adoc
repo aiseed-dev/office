@@ -1482,6 +1482,20 @@ ECMA-376 Part 1 の 18.17.7 は、知らない名前を将来の関数として�
 * 違ったのは、1 セルの配列数式の `ref` です。Excel は `M1` と書き、こちらは `M1:M1` と書いていたので、`M1` に直しました。
 * Excel が保存したファイルは `sheet/tests/data/excel_dynamic_arrays.xlsx` に入れ、`sheet/tests/dyn_excel.rs` で読み戻しを確かめています。あふれる式は `spills` に、CSE の式は `cse` に入ります。
 
+== スピルの範囲に入力した値(2026-12-28)
+
+=== 直したこと
+
+* スピルの範囲に入力した値が、次の計算で消えていました。いまは入力した値が残り、数式のセルが `#SPILL!` になります。入力を消すと、結果がまた広がります。
+* スピルより上に行を、左に列を挿入したり削除したりすると、`#SPILL!` になり、前の結果が普通の値として残っていました。いまは数式と一緒に動きます。
+* ods に保存して開き直すと、スピルの結果が普通の値になり、数式が `#SPILL!` になっていました。
+
+=== 決めたこと
+
+* 計算が書いた値の印を、セルごとに `Sheet.spilled` に持ちます。印と違う値のセルは、人が入力したものとして扱います。印は、行や列の挿入・削除・並べ替えのときにセルと一緒に動きます。ファイルには書きません。
+* スピルがあった値と同じ値を入力したときは、値だけでは区別できません。Python から書いたときは `Sheet::entered` で印を外します。画面で同じ値を確定したときは、変更なしとして扱います。
+* ods では、スピルの数式に `table:number-matrix-columns-spanned` と `table:number-matrix-rows-spanned`(ODF 1.3 の 19.683、19.684)で範囲を書きます。Ctrl+Shift+Enter の配列数式と区別するため、独自の属性 `ow:spill="true"` を添えます。LibreOffice は、これを配列数式として読みます。
+
 == FORECAST.ETS の 4 関数(2026-11-25)
 
 FORECAST.ETS、FORECAST.ETS.CONFINT、FORECAST.ETS.SEASONALITY、FORECAST.ETS.STAT を `book/src/calc/funcs/ets.rs` に書きました。

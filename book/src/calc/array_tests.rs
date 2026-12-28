@@ -156,3 +156,78 @@ fn xlookup_gives_back_a_whole_row_and_looks_for_several() {
         ("=XLOOKUP(\"a\",A1:A4,B1:B4,,0,-1)", "9"),
     ]);
 }
+
+/// Column B of a sheet from row 1 on, with `=SEQUENCE(3,1)` in B2, after `f` and a calculation
+fn beside_a_spill(f: impl FnOnce(&mut Sheet)) -> String {
+    let mut s = Sheet::default();
+    s.set(Pos::new(1, 1), Cell::input("=SEQUENCE(3,1)"));
+    recalc(&mut s);
+    f(&mut s);
+    recalc(&mut s);
+    let last = s.cells.keys().map(|p| p.row).max().unwrap_or(0);
+    (0..=last).map(|r| s.value(Pos::new(r, 1)).display()).collect::<Vec<_>>().join(",")
+}
+
+#[test]
+fn what_a_person_enters_into_a_spill_stays() {
+    let enter = |v: &'static str| move |s: &mut Sheet| s.set(Pos::new(2, 1), Cell::input(v));
+    assert_eq!(beside_a_spill(|_| {}), ",1,2,3");
+    assert_eq!(beside_a_spill(enter("x")), ",#SPILL!,x");
+    assert_eq!(beside_a_spill(enter("=1+1")), ",#SPILL!,2");
+    // Nothing entered: the array comes back, as after Delete in Excel
+    assert_eq!(beside_a_spill(enter("")), ",1,2,3");
+    // The array comes back too when the value is taken away
+    let twice = |s: &mut Sheet| {
+        enter("x")(s);
+        recalc(s);
+        enter("")(s);
+    };
+    assert_eq!(beside_a_spill(twice), ",1,2,3");
+    // The value the array had put there counts as entered when the program says so
+    let same = |s: &mut Sheet| {
+        enter("2")(s);
+        s.entered(Pos::new(2, 1));
+    };
+    assert_eq!(beside_a_spill(same), ",#SPILL!,2");
+    // A format is no value
+    let look = |s: &mut Sheet| {
+        let mut c = s.get(Pos::new(2, 1)).cloned().unwrap();
+        c.fmt.bold = true;
+        s.set(Pos::new(2, 1), c);
+    };
+    assert_eq!(beside_a_spill(look), ",1,2,3");
+}
+
+#[test]
+fn a_spill_moves_with_rows_and_columns() {
+    assert_eq!(beside_a_spill(|s| s.insert_row(0)), ",,1,2,3");
+    assert_eq!(beside_a_spill(|s| s.insert_row(2)), ",1,2,3");
+    assert_eq!(beside_a_spill(|s| s.insert_row(3)), ",1,2,3");
+    assert_eq!(beside_a_spill(|s| s.insert_row(4)), ",1,2,3");
+    assert_eq!(beside_a_spill(|s| s.remove_row(0)), "1,2,3");
+    assert_eq!(beside_a_spill(|s| s.remove_row(2)), ",1,2,3");
+    assert_eq!(beside_a_spill(|s| s.remove_row(3)), ",1,2,3");
+    // The last row of the array goes, and what stands below it comes nearer: it stays
+    let below = |s: &mut Sheet| {
+        s.set(Pos::new(4, 1), Cell::input("x"));
+        s.remove_row(3);
+    };
+    assert_eq!(beside_a_spill(below), ",#SPILL!,,x");
+    // The row of the formula goes: nothing of the array is left
+    assert_eq!(beside_a_spill(|s| s.remove_row(1)), "");
+    assert_eq!(beside_a_spill(|s| { s.insert_col(0); s.remove_col(0) }), ",1,2,3");
+    assert_eq!(beside_a_spill(|s| { s.insert_cells(Pos::new(0, 1), Pos::new(0, 1), false).unwrap(); }), ",,1,2,3");
+    assert_eq!(beside_a_spill(|s| { s.move_range(Pos::new(1, 1), Pos::new(1, 1), 2, 0, false); }), ",,,1,2,3");
+}
+
+#[test]
+fn a_formula_beside_an_unreadable_one_is_calculated_again() {
+    let mut s = Sheet::default();
+    s.set(Pos::new(0, 0), Cell::input("=1/0"));
+    s.set(Pos::new(1, 0), Cell::input("=IF(A1>5,1,A1)"));
+    recalc(&mut s);
+    assert_eq!(s.value(Pos::new(1, 0)).display(), "#DIV/0!");
+    s.set(Pos::new(0, 0), Cell::input("=1+"));
+    recalc(&mut s);
+    assert_eq!((s.value(Pos::new(0, 0)).display(), s.value(Pos::new(1, 0)).display()), ("#ERROR!".into(), "#ERROR!".into()));
+}

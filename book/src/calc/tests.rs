@@ -4738,6 +4738,7 @@ mod opened_file_tests {
         b.sheets[0].set(p("H1"), Cell::input("2"));
         b.sheets[0].set(p("H2"), Cell::input("1"));
         b.sheets[0].spills.insert(p("G1"), (2, 1));
+        b.sheets[0].mark_spills();
         file(&mut b, 0, "D1", "RAND()", n(0.5));
         recalc_opened(&mut b);
         typed(&mut b, "A9", "5");

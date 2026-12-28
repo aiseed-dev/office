@@ -74,6 +74,7 @@ pub fn read_damaged_with<R: std::io::Read + std::io::Seek>(
         let (mut b, rep) = read::read_with(std::io::Cursor::new(bytes), opts)?;
         strip_prefixes(&mut b);
         mark_dynamic_arrays(&mut b, bytes);
+        b.sheets.iter_mut().for_each(|s| s.mark_spills());
         Ok((b, rep))
     });
     let (b, mut rep) = match checked.result {

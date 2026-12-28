@@ -1198,6 +1198,7 @@ impl PySheet {
             let mut cell = cell;
             cell.fmt = fmt;
             s.set(p, cell);
+            s.entered(p);
             Ok(())
         })
     }

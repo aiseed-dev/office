@@ -113,6 +113,13 @@ pub fn to_a1(src: &str) -> Option<String> {
                 out.push_str(&reference(&inner));
                 i = j + 1;
             }
+            // An error value (`#REF!`, `#DIV/0!`): its `!` is not the intersection
+            '#' => {
+                let name = chars[i + 1..].iter().take_while(|c| c.is_ascii_uppercase() || matches!(c, '0'..='9' | '/')).count();
+                let end = i + 1 + name + usize::from(name > 0 && chars.get(i + 1 + name) == Some(&'!'));
+                out.extend(&chars[i..end]);
+                i = end;
+            }
             '{' => {
                 brace += 1;
                 out.push('{');

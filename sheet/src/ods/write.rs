@@ -604,7 +604,7 @@ fn row_cells(
                     Some(t) if !t.is_empty() => format!("{}\u{1}{t}", link_href(l)),
                     _ => link_href(l),
                 });
-                cell_xml(&mut out, cl, starts.get(&p).copied(), sh.cse.get(&p).copied(), sh.rich_runs.get(&p), extra, v, link.as_deref(), st);
+                cell_xml(&mut out, cl, starts.get(&p).copied(), filled_by(sh, p), sh.rich_runs.get(&p), extra, v, link.as_deref(), st);
             }
             None => {
                 if blank > 0 && blank_val != v {
@@ -628,6 +628,17 @@ fn row_cells(
     Some(out)
 }
 
+/// The mark of a formula that spills. ODF has one way to write a formula that fills a range (19.683,
+/// 19.684); this attribute of our own tells a range that follows the answer from one with a size
+/// of its own (Ctrl+Shift+Enter). Other programs pass over it
+pub(super) const SPILL_MARK: &str = r#" xmlns:ow="urn:officework:ods" ow:spill="true""#;
+
+/// The rows and columns that the formula of the cell fills, and whether it spills into them
+fn filled_by(sh: &Sheet, p: Pos) -> Option<((u32, u32), bool)> {
+    let spilled = || sh.spills.get(&p).filter(|size| **size != (1, 1)).map(|size| (*size, true));
+    sh.cse.get(&p).map(|size| (*size, false)).or_else(spilled)
+}
+
 /// One cell. `extra` is its comment and the drawing objects anchored to it:
 /// the comment comes before the cell's paragraphs, the objects after them,
 /// as LibreOffice writes them
@@ -636,7 +647,7 @@ fn cell_xml(
     out: &mut String,
     cl: &Cell,
     span: Option<(u32, u32)>,
-    matrix: Option<(u32, u32)>,
+    filled: Option<((u32, u32), bool)>,
     runs: Option<&Vec<book::RichRun>>,
     extra: Option<&(String, String)>,
     validation: Option<&str>,
@@ -653,8 +664,11 @@ fn cell_xml(
     if let Some(f) = &cl.formula {
         let _ = write!(out, r#" table:formula="{}""#, esc(&super::formula::to_of(f)));
         // An array formula names the cells it fills (ODF 19.683, 19.684)
-        if let Some((h, w)) = matrix {
+        if let Some(((h, w), spills)) = filled {
             let _ = write!(out, r#" table:number-matrix-columns-spanned="{w}" table:number-matrix-rows-spanned="{h}""#);
+            if spills {
+                out.push_str(SPILL_MARK);
+            }
         }
     }
     let text = match &cl.value {

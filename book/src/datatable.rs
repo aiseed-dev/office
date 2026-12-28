@@ -798,7 +798,7 @@ impl Sheet {
     /// Cleared, because they belong to single cells and the sheet has none:
     /// `cells`, `merges`, `style_of`, `rich_runs`, `phonetics`, `links`,
     /// `link_tips`, `link_display`, `comments`, `comment_keep`, `comment_vml`,
-    /// `spills`, `cse`, `dim`, `seen`, and every table definition (one is made
+    /// `spills`, `spilled`, `cse`, `dim`, `seen`, and every table definition (one is made
     /// for this table). Left as they are: column widths, row heights, hidden,
     /// outline and collapsed rows and columns, freeze panes, the sheet's
     /// filter, conditional formats, validations, defined names, print and
@@ -817,6 +817,7 @@ impl Sheet {
         self.comment_keep.clear();
         self.comment_vml.clear();
         self.spills.clear();
+        self.spilled.clear();
         self.cse.clear();
         self.dim = None;
         self.seen = None;

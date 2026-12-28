@@ -807,12 +807,43 @@ impl Sheet {
         // An array formula (its first cell and size) moves with its cells; one that is cut in two
         // never gets here (the program refuses)
         go(&mut self.cse, &f);
+        go(&mut self.spilled, &f);
+        // An array that spills grows and shrinks with the lines inside it until it is calculated again
+        for (o, (h, w)) in std::mem::take(&mut self.spills) {
+            let Some(q) = f(o) else { continue };
+            let size = match f(Pos::new(o.row + h.max(1) - 1, o.col + w.max(1) - 1)) {
+                Some(z) if z.row >= q.row && z.col >= q.col => (z.row - q.row + 1, z.col - q.col + 1),
+                _ => (h, w),
+            };
+            self.spills.insert(q, size);
+        }
         go(&mut self.file_values, &f);
         go(&mut self.phonetics, &f);
         go(&mut self.phonetic_seg, &f);
         go(&mut self.phonetic_look, &f);
         if !self.phonetic_show.is_empty() {
             self.phonetic_show = std::mem::take(&mut self.phonetic_show).into_iter().filter_map(&f).collect();
+        }
+    }
+
+    /// Notes the values in the cells that arrays spilled into ([`Sheet::spilled`]). The readers of
+    /// files call it too: what a file holds in the places of an array came from the array
+    pub fn mark_spills(&mut self) {
+        self.spilled.clear();
+        for (o, (h, w)) in &self.spills {
+            for p in (o.row..o.row + h).flat_map(|r| (o.col..o.col + w).map(move |c| Pos::new(r, c))) {
+                if p != *o {
+                    self.spilled.insert(p, self.cells.get(&p).map_or(Value::Empty.print(), |c| c.value.print()));
+                }
+            }
+        }
+    }
+
+    /// A person entered something into the cell. An array that had spilled into it must not take
+    /// it again, also when the value is the one the array had put there.
+    pub fn entered(&mut self, p: Pos) {
+        if let Some(mark) = self.spilled.get_mut(&p) {
+            *mark = 0;
         }
     }
 

@@ -81,6 +81,21 @@ pub enum Value {
 }
 
 impl Value {
+    /// A number that stands for the value: another value gives another number
+    pub(crate) fn print(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        std::mem::discriminant(self).hash(&mut h);
+        match self {
+            Value::Empty => {}
+            Value::Number(n) => n.to_bits().hash(&mut h),
+            Value::Text(t) | Value::Error(t) => t.hash(&mut h),
+            Value::Bool(b) => b.hash(&mut h),
+            other => format!("{other:?}").hash(&mut h),
+        }
+        h.finish()
+    }
+
     pub fn as_number(&self) -> f64 {
         match self {
             Value::Number(n) => *n,
@@ -1479,6 +1494,11 @@ pub struct Sheet {
     /// これが無いと、開き直したとき自分のスピル跡を他人のデータと
     /// 見分けられず、偽の #SPILL! になる
     pub spills: std::collections::BTreeMap<Pos, (u32, u32)>,
+    /// The cells that the arrays in `spills` filled, each with a print of the value it got
+    /// ([`Value::print`]). A cell that holds another value now was filled by a person: an array
+    /// must not take it. The entries move with the cells when rows and columns come and go.
+    /// Made again by every calculation ([`Sheet::mark_spills`]); no file holds them
+    pub spilled: std::collections::BTreeMap<Pos, u64>,
     /// 原本の `<dimension ref="A1:CN46"/>` が言っていた大きさ(行数, 列数)。
     /// **書き手の申告であって、実際に中身がある範囲とは限らない。**
     /// 空でも罫線や高さを持つ行・列が末尾にあると、申告のほうが大きくなる。

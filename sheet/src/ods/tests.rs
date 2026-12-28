@@ -892,6 +892,35 @@ fn array_formulas_and_function_names_round_trip() {
     }
 }
 
+/// A formula that spills is still one after saving: its range follows the answer, and the cells it
+/// filled are not taken for values of their own
+#[test]
+fn a_spill_round_trips() {
+    use book::{Book, Cell, Sheet};
+    let mut b = Book::default();
+    b.sheets.push(Sheet { name: "S".into(), ..Default::default() });
+    b.sheets[0].set(Pos::new(0, 0), Cell::input("3"));
+    b.sheets[0].set(Pos::new(0, 2), Cell::input("=SEQUENCE(A1)"));
+    book::calc::recalc_all(&mut b);
+    let (mut back, _) = read(super::write(&b).0);
+    book::calc::recalc_opened(&mut back);
+    let column = |b: &Book| (0..5).map(|r| b.sheets[0].value(Pos::new(r, 2)).display()).collect::<Vec<_>>().join(",");
+    assert_eq!(column(&back), "1,2,3,,");
+    assert!(back.sheets[0].cse.is_empty());
+    back.sheets[0].set(Pos::new(0, 0), Cell::input("4"));
+    book::calc::recalc_all(&mut back);
+    assert_eq!(column(&back), "1,2,3,4,");
+}
+
+/// The `!` of an error value is a part of its name, not the intersection of two references
+#[test]
+fn error_values_in_formulas_keep_their_name() {
+    let a1 = |f: &str| super::formula::to_a1(f).unwrap();
+    assert_eq!(a1("of:=SUM(#REF!;[.A1])+1"), "SUM(#REF!,A1)+1");
+    assert_eq!(a1("of:=IF([.A1]=#DIV/0!;#N/A;#NAME?)"), "IF(A1=#DIV/0!,#N/A,#NAME?)");
+    assert_eq!(a1("of:=SUM([.A1:.B2]![.B1:.C2])"), "SUM(A1:B2 B1:C2)");
+}
+
 /// The references of a condition count from its base cell, which need not be a cell of the range
 #[test]
 fn a_condition_counts_from_its_base_cell() {

@@ -116,6 +116,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("images_new", Watch::Skip("images と同じ物。保存で images に合流する")),
     ("py_stamp", Watch::Skip("Python を走らせた印。開き直せば計算し直す")),
     ("spills", Watch::Skip("計算の跡。式から作り直る")),
+    ("spilled", Watch::Skip("which cells the arrays filled; made again by every calculation")),
     ("dim", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("seen", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("cse", Watch::Body),

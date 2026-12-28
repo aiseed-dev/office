@@ -1873,11 +1873,11 @@ mod cell_tables_tests {
         // Moved by `Sheet::remap_cell_tables`
         let moved = [
             "links", "link_tips", "link_display", "comments", "comment_keep", "comment_vml",
-            "rich_runs", "phonetics", "phonetic_seg", "phonetic_show", "phonetic_look", "file_values",
+            "rich_runs", "phonetics", "phonetic_seg", "phonetic_show", "phonetic_look", "file_values", "spills", "spilled",
         ];
         // Left out: `cells` is moved by each operation; `style_of` is checked against the cell's
-        // format when saved; `spills` and `cse` are built again by the recalculation
-        let left_out = ["cells", "style_of", "spills", "cse"];
+        // format when saved; `cse` is built again by the recalculation
+        let left_out = ["cells", "style_of", "cse"];
         let src = include_str!("types.rs");
         let body = src.split("pub struct Sheet {").nth(1).expect("Sheet").split("\n}\n").next().unwrap();
         for line in body.lines() {
