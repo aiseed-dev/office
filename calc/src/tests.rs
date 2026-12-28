@@ -15118,3 +15118,28 @@ mod socket_failure_tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 }
+
+#[cfg(test)]
+mod row_line_tests {
+    use crate::*;
+
+    /// A line is as high as on paper, and never higher than its row: a text larger than its row
+    /// was cut at the top in merged cells and in distributed text.
+    #[gpui::test]
+    fn a_line_is_no_higher_than_its_row(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            for name in ["Calibri", "ＭＳ Ｐゴシック", "Yu Gothic"] {
+                let f = book::CellFormat { font: Some(name.into()), size_c: Some(1100), ..Default::default() };
+                for zoom in [1.0, 1.5] {
+                    this.zoom = zoom;
+                    let free = this.cell_line_px(&f);
+                    assert_eq!(this.row_line_px(&f, 100.0 * zoom), free, "{name}");
+                    // 12pt is 16 pixels, one of them the grid line
+                    assert!(free > 15.0 * zoom, "{name}: {free} px");
+                    assert!((this.row_line_px(&f, 16.0 * zoom) - 15.0 * zoom).abs() < 1e-3, "{name}");
+                }
+            }
+        });
+    }
+}
