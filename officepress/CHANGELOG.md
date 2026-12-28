@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+* A site of one person can use contact forms too, without a server of its own. 受け取りを始める on the screen コンタクトフォーム makes a free database (D1) in the writer's own Cloudflare account. What visitors send goes there, and the app moves it to the PC when 受信メッセージ is opened. No mail is sent. The API token also needs the permission "D1: Edit". The command is `officepress forms-start`.
 * The app shows errors, warnings and the messages of the history in Japanese. Before, some of them were in English, such as "URL is not set in the settings" on the screen before publishing. Python and the command line give the same messages as before.
 
 ## 0.1.0a2

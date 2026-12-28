@@ -65,7 +65,7 @@ image::images/shot-cloudflare.svg[Cloudflare につなぐ画面]
 . *アカウント ID を貼り付ける* +
 Cloudflare の「Workers & Pages」の画面にあります。
 . *API トークンを貼り付ける* +
-Cloudflare の設定の「API トークン」(API tokens)で作ります。権限は「Cloudflare Pages」の「編集」(Edit)だけにします。トークンが表示されるのは、作ったときの 1 回だけです。
+Cloudflare の設定の「API トークン」(API tokens)で作ります。権限は「Cloudflare Pages」の「編集」(Edit)にします。お問い合わせフォームも使うときは、「D1」の「編集」(Edit)も足します。トークンが表示されるのは、作ったときの 1 回だけです。
 . *「保存して確かめる」を押す* +
 「Cloudflare につながりました。」と出れば、準備は終わりです。
 

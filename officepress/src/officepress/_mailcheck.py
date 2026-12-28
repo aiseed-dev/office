@@ -115,7 +115,7 @@ def address_in(f, given: dict) -> str:
 
 
 def applies(c: MailCheck, s, f) -> bool:
-    return c.on and f.id not in c.skip and has_address(f) and s.url.startswith(("https://", "http://"))
+    return c.on and not ops._personal(s) and f.id not in c.skip and has_address(f) and s.url.startswith(("https://", "http://"))
 
 
 def receiver_address(s) -> str:

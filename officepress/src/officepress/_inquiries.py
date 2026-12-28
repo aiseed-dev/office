@@ -71,6 +71,8 @@ def _write(path: str, item: dict):
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(item, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
+        fh.flush()
+        os.fsync(fh.fileno())           # `_cloudforms.fetch` deletes the other copy after this
     os.replace(tmp, path)
 
 
@@ -166,7 +168,7 @@ def _ask(folder: str, *args: str) -> object:
     f = ops._repo_folder(folder)
     s = _site.load_settings(f)
     if ops._personal(s):
-        raise SiteError("個人のサイトには、フォームを受け取るサーバーがありません")
+        return command(f, list(args))           # they are on this PC (`fetch_inquiries`)
     return ask_server(f, s, "officepress-inquiries", lambda repo, _work, args, _data: command(repo, args), args)
 
 
@@ -200,8 +202,21 @@ def command(repo: str, args: list) -> object:
     raise SiteError("officepress-inquiries は、list、state、delete だけを受け付けます")
 
 
+def fetch_inquiries(folder: str) -> int:
+    """For a site of one person: takes the new messages from Cloudflare to this PC (`_cloudforms`).
+    Returns how many are new."""
+    from . import _cloudforms
+    return _cloudforms.fetch(folder)
+
+
+def start_forms(folder: str) -> str:
+    """For a site of one person: makes the database at Cloudflare that receives the forms."""
+    from . import _cloudforms
+    return _cloudforms.start(folder)
+
+
 def list_inquiries(folder: str) -> list:
-    """受信メッセージ: the messages on the server, the newest first. Each has `id`, `date`, `state`
+    """受信メッセージ: the messages on the server (of a site of one person: on this PC), the newest first. Each has `id`, `date`, `state`
     ("inbox" | "spam" | "trash" | "waiting"), `form`, `page`, `subject`, `name`, `email`, `fields`
     ([[name, value or list of values]]), `ip`, `agent` and `mail` (what became of the mails). A message
     whose address is checked (`_mailcheck`) also has `verified` (when, or "") and `verified_by`."""
@@ -371,6 +386,20 @@ class Answer:
     kind: str = "text/html"
 
 
+def sender_of(given: dict, kinds: dict) -> dict:
+    """`subject`, `name` and `email` of a message. `kinds`: name of a field -> its type."""
+    def first(name, kind):
+        v = given.get(name) or next((given[n] for n in given if kinds[n] == kind and given[n]), "")
+        return v if isinstance(v, str) else ""
+    return {"subject": first("your-subject", ""), "name": first("your-name", ""), "email": first("your-email", "email")}
+
+
+def has_disallowed(s, item: dict) -> bool:
+    """True if a word of `禁止の語` is in the message."""
+    words = "\n".join([item["ip"], item["agent"]] + [x for _n, v in item["fields"] for x in ([v] if isinstance(v, str) else v)]).casefold()
+    return any(w.strip() and w.strip().casefold() in words for w in s.disallowed_words)
+
+
 class Receiver:
     """What to do with a form that was sent. `work` is the server's working copy: the forms and the
     pages in it are those of the last publish."""
@@ -441,8 +470,7 @@ class Receiver:
             return again({}, f.message("mail_sent_ng"))
         when = _site.site_now(s, now)
         item = self.item(f, s, given, page, address, ip, agent, when)
-        words = "\n".join([ip, agent] + [x for _n, v in item["fields"] for x in ([v] if isinstance(v, str) else v)]).casefold()
-        if said(forms.TRAP).strip() or any(w.strip() and w.strip().casefold() in words for w in s.disallowed_words):
+        if said(forms.TRAP).strip() or has_disallowed(s, item):
             item["state"] = "spam"
         elif mailbox:
             return self.ask(c, s, f, item, mailbox) or again({}, f.message("mail_sent_ng"))
@@ -647,15 +675,9 @@ class Receiver:
         return self.accept(id, title)
 
     def item(self, f, s, given, page, address, ip, agent, when) -> dict:
-        kinds = {t.name: t.type for t in forms.form_tags(f)}
-
-        def first(name, kind):
-            v = given.get(name) or next((given[n] for n in given if kinds[n] == kind and given[n]), "")
-            return v if isinstance(v, str) else ""
         return {"id": f"{when:%Y%m%d-%H%M%S}-{secrets.token_hex(4)}", "date": f"{when:%Y-%m-%d %H:%M:%S}", "state": "inbox",
                 "form": f.title, "form_id": f.id, "page": page, "url": address,
-                "subject": given.get("your-subject") if isinstance(given.get("your-subject"), str) else "",
-                "name": first("your-name", ""), "email": first("your-email", "email"),
+                **sender_of(given, {t.name: t.type for t in forms.form_tags(f)}),
                 "fields": [[n, v] for n, v in given.items()], "ip": ip, "agent": agent[:300], "mail": {}}
 
     def values(self, f, s, given, item) -> dict:
@@ -858,6 +880,7 @@ def add_commands(cmd):
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--test-mail", metavar="ADDRESS", help="only send one mail to this address, to check the settings")
     p.add_argument("--test-chat", metavar="NAME", help="only send one notice to this chat, to check the settings")
+    cmd("forms-start", "for a site of one person: receive the forms on Cloudflare (makes a D1 database in your account)")
     p = cmd("inquiries", "the messages that the contact forms received")
     p.add_argument("--state", choices=STATES + (WAITING,), help="only these")
     p = cmd("inquiry", "put messages into the inbox, the spam or the trash, or delete them for good")
@@ -881,7 +904,16 @@ def run(a, emit):
             return 0
         receive(a.folder, a.host, a.port)
         return 0
+    if a.cmd == "forms-start":
+        r = start_forms(a.folder)
+        emit({"status": r}, js, r)
+        return 0
     if a.cmd == "inquiries":
+        if ops.is_personal(a.folder):
+            try:
+                fetch_inquiries(a.folder)
+            except SiteError as e:
+                print(f"officepress inquiries: {e}", file=sys.stderr)       # those of this PC are still shown
         found = [i for i in list_inquiries(a.folder) if a.state in (None, i["state"])]
         emit(found, js, "\n".join(f"{i['id']}  {i['state']}  {i['form']}  {i['name']} <{i['email']}>  {i['subject']}" for i in found)
              or "(no message)")

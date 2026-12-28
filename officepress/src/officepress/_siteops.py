@@ -1547,6 +1547,7 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
         _members.keep(w, report.shop, _shop.PRIVATE_DIR)
         out["warnings"] += _shop.not_ready(w)
     out["broken_links"] = [f"{p} -> {l}" for p, l in report.broken_links]
+    from . import _cloudforms
     if kind == "folder":
         dest = os.path.abspath(os.path.expanduser(s.target_folder.strip()))
         if dest in (os.sep, w) or w.startswith(dest.rstrip(os.sep) + os.sep) \
@@ -1562,6 +1563,8 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
         _site._write(dest, files, written)
         out["warnings"] += written.warnings
         out["url"] = ""
+    elif report.forms and _cloudforms.database(s):
+        out["url"] = _cloudforms.deploy(w, out_dir, s, report.forms)
     else:
         r = cf_publish.deploy(out_dir, s.cloudflare_project.strip(), branch="main", create=True,
                               exclude=[_site.MANIFEST])

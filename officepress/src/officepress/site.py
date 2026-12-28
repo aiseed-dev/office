@@ -98,6 +98,8 @@ _KEYS = {
     "返信の深さ": ("reply_depth", 5, int),
     # the address that the contact forms are sent to (`_inquiries`); empty: DEFAULT_ACTION on the site's own server
     "フォームの送り先": ("form_action", "", str),
+    # a site of one person: the database at Cloudflare that keeps what the forms received (`_cloudforms`)
+    "フォームのデータベース": ("form_database", "", str),
 }
 _ALIASES = {en: ja for ja, (en, _d, _t) in _KEYS.items()}
 _ALIASES.update({"menu": "メニュー", "categories": "カテゴリー", "menu2": "メニュー2"})
@@ -137,6 +139,7 @@ class Settings:
     close_days: int = 0
     reply_depth: int = 5
     form_action: str = ""
+    form_database: str = ""
     submenus: dict = field(default_factory=dict)   # label of an entry of the menu -> [(label, link)]
     menu2: list = field(default_factory=list)      # a second menu ({メニュー2})
     # name of a category -> its description (the table [カテゴリー])
@@ -1422,9 +1425,11 @@ class _Builder:
 
     def form_target(self) -> str:
         """Where the browser sends a form, or "" if nothing on this site can receive it."""
-        from . import _forms, _siteops
+        from . import _cloudforms, _forms, _siteops
         if self.s.form_action.strip():
             return self.s.form_action.strip()
+        if _cloudforms.database(self.s):
+            return _forms.DEFAULT_ACTION
         if _siteops._personal(self.s) or _siteops._target_kind(self.s) != "folder":
             return ""
         return _forms.DEFAULT_ACTION
@@ -1434,7 +1439,8 @@ class _Builder:
         the feed)."""
         if "[contact-form-7" not in body:
             return body
-        from . import _forms, _mailcheck
+        from . import _forms, _mailcheck, _siteops
+        personal = _siteops._personal(self.s)
         if self.forms is None:
             self.forms = _forms.list_forms(self.folder, self.r.warnings)
             try:
@@ -1458,10 +1464,10 @@ class _Builder:
                 return ""
             if not action:
                 self.r.warnings.append(f"{page.rel}: フォーム「{f.title}」を受け取る所がないので、ページには出しません"
-                                       "(サイト.toml の「フォームの送り先」)")
+                                       + ("(「コンタクトフォーム」の画面の「受け取りを始める」)" if personal else "(サイト.toml の「フォームの送り先」)"))
                 return ""
             if f.id not in self.form_pages:
-                self.r.warnings += [f"{f.path}: {n}" for n in _forms.check_form(f)]
+                self.r.warnings += [f"{f.path}: {n}" for n in _forms.check_form(f, not personal)]
             if page.url in self.form_pages.setdefault(f.id, []):
                 self.r.warnings.append(f"{page.rel}: フォーム「{f.title}」が 2 つあります。1 つだけ出します")
                 return ""
@@ -2061,7 +2067,7 @@ _CONTENT_OPS = ("trash", "trash_list", "restore", "empty_trash", "rename_page", 
                 "diff", "restore_version", "list_images")
 _FORM_OPS = ("Form", "Mail", "list_forms", "get_form", "save_form", "copy_form", "delete_form", "add_form_page",
              "check_form")
-_INQUIRY_OPS = ("list_inquiries", "set_inquiries", "delete_inquiries")
+_INQUIRY_OPS = ("start_forms", "fetch_inquiries", "list_inquiries", "set_inquiries", "delete_inquiries")
 _PLUGIN_OPS = ("Plugin", "list_plugins", "set_plugin")
 _MEMBER_OPS = ("list_members", "add_members", "set_members", "delete_members")
 _SHOP_OPS = ("Product", "list_products", "new_product")

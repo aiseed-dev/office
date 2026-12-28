@@ -491,8 +491,9 @@ def form_tags(f: Form) -> list:
     return _scan(f.form)[1]
 
 
-def check_form(f: Form) -> list:
-    """What the writer should look at, in words for people. A form with such a line still works."""
+def check_form(f: Form, mails: bool = True) -> list:
+    """What the writer should look at, in words for people. A form with such a line still works.
+    `mails` False: the site sends no mails (a site of one person), so they are not looked at."""
     out = []
     text, tags = _scan(f.form)
     names = [t.name for t in tags if t.name]
@@ -513,6 +514,8 @@ def check_form(f: Form) -> list:
     for t in tags:
         if t.type in _CHOICES and not t.values:
             out.append(f"選択肢がありません: {t.name}")
+    if not mails:
+        return [n for n in out if "@example.com" not in n]
     if not f.mail.to:
         out.append("メールの「送信先」が空です。お問い合わせは「受信メッセージ」に入りますが、メールは届きません。")
     for label, m in (("メール", f.mail), ("メール (2)", f.mail2)):
@@ -550,9 +553,19 @@ def _attrs(pairs) -> str:
     return "".join(f" {k}" if v is True else f' {k}="{_e(v)}"' for k, v in pairs if v is not None and v is not False)
 
 
+# Marks in the HTML of a template (`template`): what was typed, the words of an error, a choice
+# that is on ("\ue004selected:2\ue005"), the page and the words under the form
+_TYPED, _WRONG, _PAGE, _SAID = "\ue002", "\ue003", "\ue006", "\ue007"
+_MARKS = re.compile("[\ue002-\ue007]")
+
+
 def _field_html(t: Tag, given, error: str) -> str:
-    """The HTML of one field. `given`: what was sent (a text or a list), None for an empty form."""
+    """The HTML of one field. `given`: what was sent (a text or a list), None for an empty form,
+    `_TYPED` for a template."""
     kind = t.type
+
+    def picked(word: str, i: int, yes: bool) -> tuple:
+        return (f"\ue004{word}:{i}\ue005", True) if given == _TYPED else (word, yes)
     classes = ["wpcf7-form-control", f"wpcf7-{'text' if kind in _TEXTS else kind}"]
     if kind in ("email", "url", "tel"):
         classes += [f"wpcf7-{kind}", f"wpcf7-validates-as-{kind}"]
@@ -613,13 +626,13 @@ def _field_html(t: Tag, given, error: str) -> str:
             options.insert(0, ("", "選択してください"))
         size = t.option("size", r"\d+") or None
         inner = f'<select{_attrs([("name", t.name), *common[:3], common[4], ("size", size), ("multiple", t.many), *need, *state])}>' + "".join(
-            f'<option value="{_e(v)}"{" selected" if v in chosen else ""}>{_e(label)}</option>' for v, label in options) + "</select>"
+            f'<option value="{_e(v)}"{_attrs([picked("selected", i, v in chosen)])}>{_e(label)}</option>' for i, (v, label) in enumerate(options)) + "</select>"
     elif kind in ("checkbox", "radio"):
         chosen = t.picked() if given is None else given if isinstance(given, list) else [given]
         items = []
         for i, v in enumerate(t.values):
             place = "".join(c for c, yes in ((" first", i == 0), (" last", i == len(t.values) - 1)) if yes)
-            box = (f'<input type="{kind}"{_attrs([("name", t.name), ("value", v), ("tabindex", str(int(tab) + i) if tab else None), ("checked", v in chosen), ("required", kind == "radio")])}>')
+            box = (f'<input type="{kind}"{_attrs([("name", t.name), ("value", v), ("tabindex", str(int(tab) + i) if tab else None), picked("checked", i, v in chosen), ("required", kind == "radio")])}>')
             label = f'<span class="wpcf7-list-item-label">{_e(v)}</span>'
             pair = label + box if t.has("label_first") else box + label
             # without a <label> a click on the words does nothing: it is always there
@@ -630,7 +643,7 @@ def _field_html(t: Tag, given, error: str) -> str:
         on = t.option("default") == "on" if given is None else bool(given)
         words = t.content or first
         must = not t.has("optional") and not t.has("invert")
-        box = f'<input type="checkbox"{_attrs([("name", t.name), ("value", "1"), ("class", cls), ("id", id_), ("tabindex", tab), ("checked", on), ("required", must), *state[1:]])}>'
+        box = f'<input type="checkbox"{_attrs([("name", t.name), ("value", "1"), ("class", cls), ("id", id_), ("tabindex", tab), picked("checked", 0, on), ("required", must), *state[1:]])}>'
         label = f'<span class="wpcf7-list-item-label">{words}</span>'
         inner = f'<span class="wpcf7-list-item"><label>{label + box if t.has("label_first") else box + label}</label></span>' if words \
             else f'<span class="wpcf7-list-item">{box}</span>'
@@ -666,7 +679,10 @@ def render(f: Form, action: str, page: str, given: dict | None = None, errors: d
         t = tags[int(m.group(1))]
         return _field_html(t, None if given is None or t.type == "hidden" else given.get(t.name, [] if t.many else ""),
                            (errors or {}).get(t.name, ""))
-    text = re.sub("\ue000(\\d+)\ue001", one, text)
+    return _frame(f, re.sub("\ue000(\\d+)\ue001", one, text), action, page, said, check)
+
+
+def _frame(f: Form, text: str, action: str, page: str, said: str, check: str) -> str:
     a = anchor(f)
     failed = f'<div class="wpcf7-response-output wpcf7-failed" role="alert">{_e(said)}</div>\n' if said else ""
     wait = f'<div class="wpcf7-response-output wpcf7-sent" id="{a}-check" role="status">{_e(check)}</div>\n' if check else ""
@@ -677,6 +693,30 @@ def render(f: Form, action: str, page: str, given: dict | None = None, errors: d
             f'<input type="hidden" name="_page" value="{_e(page)}">'
             f'<label>この欄は空のままにしてください <input type="text" name="{TRAP}" tabindex="-1" autocomplete="off"></label></div>\n'
             f"{text.strip()}\n{failed}</form>\n</div><!--/officepress-form-->")
+
+
+def template(f: Form, action: str) -> dict:
+    """The form for a program that is not Python (`_cloudforms`): what `render`, `read_sent` and
+    `validate` know about it. `html` is the answer to a form that was not accepted, with a mark for each
+    field, for the page and for the words; each of `tags` has the HTML of the field in `ok` and `bad`."""
+    from ._wpbody import wpautop
+    text, tags = _scan(_MARKS.sub("", f.form))
+    allowed = _allowed(tags)
+    out = []
+    for t in tags:
+        fixed = t.type in ("hidden", "submit")
+        low, high = (t.bound("min"), t.bound("max")) if t.type in _NUMBERS + ("date",) else ("", "")
+        least, most = t.limits if t.type in _TEXTS + ("textarea",) else (None, None)
+        shown = [""] * (t.type == "select" and (t.has("include_blank") or not t.values) and not t.has("first_as_label")) + t.values
+        if t.type == "select" and t.has("first_as_label") and shown:
+            shown[0] = ""
+        out.append({"name": t.name, "type": t.type, "required": t.required, "values": t.values, "shown": shown,
+                    "allowed": sorted(allowed.get(t.name, ())), "many": any(x.many for x in tags if x.name == t.name),
+                    "optional": t.has("optional"), "invert": t.has("invert"), "least": least,
+                    "most": 65535 if most is None and least is None else most, "low": low, "high": high,
+                    "ok": _field_html(t, None if fixed else _TYPED, ""), "bad": _field_html(t, None if fixed else _TYPED, _WRONG)})
+    return {"title": f.title, "html": _frame(f, wpautop(text), action, _PAGE, _SAID, ""), "tags": out,
+            "messages": {k: f.message(k) for k in MESSAGES}}
 
 
 def render_box(id: str, inner: str) -> str:
@@ -773,14 +813,20 @@ def _no_control(v: str) -> str:
     return "".join(c for c in v if c in "\n\r\t" or unicodedata.category(c) not in ("Cc", "Cs"))
 
 
+def _allowed(tags: list) -> dict:
+    """name -> the choices that a visitor can send."""
+    out: dict = {}
+    for t in tags:
+        if t.type in _CHOICES:
+            out.setdefault(t.name, set()).update(t.values[1:] if t.has("first_as_label") and t.type == "select" else t.values)
+    return out
+
+
 def validate(f: Form, given: dict) -> dict:
     """name -> the key of the message, for each field that is not accepted (`MESSAGES`)."""
     errors: dict = {}
-    allowed: dict = {}
     tags = form_tags(f)
-    for t in tags:
-        if t.type in _CHOICES:
-            allowed.setdefault(t.name, set()).update(t.values[1:] if t.has("first_as_label") and t.type == "select" else t.values)
+    allowed = _allowed(tags)
     for t in tags:
         if not t.name or t.name in errors or t.type == "hidden":
             continue

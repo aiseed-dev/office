@@ -452,7 +452,7 @@ No comment reaches the site before somebody approves it in the app.
 
 A contact form is written in the same way as in the WordPress plugin Contact Form 7.
 
-IMPORTANT: Receiving a form needs a server of your own. The published pages are only files, so a program on your server receives what visitors send. A site of one person (Cloudflare Pages only) cannot receive forms: you can make them there, but they do not appear on the published pages, and the build report says so.
+On a site of a team, a server of your own receives what visitors send ("Receiving contact forms on the server"). On a site of one person, Cloudflare receives it, and the app moves it to this PC ("Receiving forms on a site of one person"). The forms are not on the pages until this is set up.
 
 image::../images/forms.png[The list of contact forms,720]
 
@@ -464,6 +464,23 @@ image::../images/forms.png[The list of contact forms,720]
 . Publish the site.
 
 When you leave the editor with changes that are not saved, the app tells you once. The second press leaves without them.
+
+==== Receiving forms on a site of one person
+
+You need no server of your own. There is a setup, once.
+
+. Give the API token of Cloudflare the permission "D1: Edit" besides "Cloudflare Pages: Edit". If you make a new token, enter it in 最初の準備.
+. On the screen コンタクトフォーム, press 受け取りを始める (start to receive). It makes a D1 database with the name `officepress-<name of the site on the web>` in your own Cloudflare account. The ID of the database goes into `フォームのデータベース` of サイト.toml.
+. Make a page with the form, and publish the site.
+
+What visitors send goes into this database. When you open 受信メッセージ or press 読み込み直す, the app moves the new messages to this PC and deletes them from the database. The app does not look for messages at any other time.
+
+* The messages are files in the folder next to the site folder (`サイト.問い合わせ` for `サイト`), one file for each. They are not in the history and not on the site. Include this folder in your backup
+* No mail is sent: no notice that a message came, and no reply to the visitor. The editor of a form has no tab メール for this reason, and the form お問い合わせ(担当を選ぶ) is not in the list to start from
+* At most 1000 messages wait at Cloudflare. No more are taken until the app has moved them to this PC
+* Without the network, the screen shows the messages that are on this PC already
+* D1 can go back to an earlier state. For this, Cloudflare keeps deleted messages too, for 7 days on a free account
+* The plugins メールアドレスの本人確認 and チャットへの通知 do nothing on a site of one person
 
 ==== Where the shortcode goes
 
@@ -505,9 +522,9 @@ On the tab メッセージ, you change what the visitor reads after sending, and
 
 image::../images/inquiries.png[The messages that arrived,720]
 
-受信メッセージ reads the messages from the server over ssh. Only 管理者 and 編集者 can read them. A message shows what was written, the page, the time and whether the mail and the notices to the chats went out. When one fails, the message is still there, with the reason.
+On a site of a team, 受信メッセージ reads the messages from the server over ssh. Only 管理者 and 編集者 can read them. A message shows what was written, the page, the time and whether the mail and the notices to the chats went out. When one fails, the message is still there, with the reason.
 Move a message to スパム or ゴミ箱, or back to 受信トレイ. 完全に削除する works in スパム and ゴミ箱 only, and it cannot be undone.
-The messages hold names and addresses, so they are kept on the server only. They are never in the site folder, in its history or on a page.
+The messages hold names and addresses, so on a site of a team they are kept on the server only. They are never in the site folder, in its history or on a page.
 
 ==== Unwanted messages
 
@@ -561,7 +578,7 @@ From then on, the browser of a visitor connects to Google and sends information 
 
 ==== Confirming mail addresses
 
-The plugin メールアドレスの本人確認 checks that the mail address in a contact form belongs to the visitor. Like the forms, it needs a server of your own.
+The plugin メールアドレスの本人確認 checks that the mail address in a contact form belongs to the visitor. It needs a server of your own, so a personal site cannot use it.
 
 image::../images/mail-check.png[The settings of the plugin,720]
 
@@ -598,7 +615,7 @@ The administrator of the server prepares this first ("Registering at Google and 
 
 ==== Pages for members
 
-The plugin 会員のログイン makes pages that only members can read. Like the forms, it needs a server of your own, so a personal site cannot use it. There are no passwords: a member logs in with an address that arrives by mail.
+The plugin 会員のログイン makes pages that only members can read. It needs a server of your own, so a personal site cannot use it. There are no passwords: a member logs in with an address that arrives by mail.
 
 ===== Making a page for members
 
@@ -749,7 +766,7 @@ There are no card payments, no cash on delivery, no sizes or colours of a produc
 
 ==== Telling a chat
 
-The plugin チャットへの通知 tells the staff in a chat that a message came through a form. Like the forms, it needs a server of your own.
+The plugin チャットへの通知 tells the staff in a chat that a message came through a form. It needs a server of your own, so a personal site cannot use it.
 It can write to Slack, Microsoft Teams, Google Chat, Discord, Chatwork, LINE, and a program of your own (Webhook).
 
 image::../images/chat.png[The settings of チャットへの通知,720]
@@ -818,11 +835,11 @@ image::../images/setup-mode.png[The question at the first start,640]
 
 === A site of one person
 
-No server is needed. Features that receive something from visitors, such as the contact forms, need a server of your own and cannot be used here.
+No server is needed. Cloudflare receives the contact forms ("Receiving forms on a site of one person"). The login of members and the orders of the shop need a server of your own and cannot be used here.
 There are two steps, from the top.
 
 . サイトを作る (make the site). Give the title of the site, your name, the name of the site on the web and the folder. The name on the web is made of lowercase letters, digits and `-`, up to 58 characters, and `-` cannot be the first or the last. The address of the site is `https://<name>.pages.dev/`. The folder must be new or empty. The app makes `サイト.toml` in it, and keeps the history there with git. Your name goes into the history
-. Cloudflare につなぐ (connect to Cloudflare). Make a free Cloudflare account, and copy the account ID and an API token into the fields. Make the token under "API tokens" in the settings of Cloudflare, with the permission "Cloudflare Pages: Edit" (https://developers.cloudflare.com/fundamentals/api/get-started/create-token/[how Cloudflare describes it]). 保存して確かめる keeps both on this PC and asks Cloudflare whether they work. Nothing is published by this
+. Cloudflare につなぐ (connect to Cloudflare). Make a free Cloudflare account, and copy the account ID and an API token into the fields. Make the token under "API tokens" in the settings of Cloudflare, with the permission "Cloudflare Pages: Edit", and "D1: Edit" too if you want to use contact forms (https://developers.cloudflare.com/fundamentals/api/get-started/create-token/[how Cloudflare describes it]). 保存して確かめる keeps both on this PC and asks Cloudflare whether they work. Nothing is published by this
 
 image::../images/setup-personal.png[The setup of a site of one person,640]
 
@@ -1186,6 +1203,7 @@ These keys are for the pages and the feed.
 |`コメントのリンクの上限` |A comment with this many links or more waits (default 2; 0 turns the check off)
 |`保留の語`, `禁止の語` |One word per line (inside `"""`, or as `["word", "word"]`). A word of the first list makes the comment wait, one of the second puts it in the trash. A message of a contact form with a word of the second list goes to スパム
 |`フォームの送り先` |The address that receives the contact forms (default `/officepress-form` when the site is published to a folder of the server). The login of members uses the same server
+|`フォームのデータベース` |On a site of one person: the ID of the D1 database that keeps what the forms received. 受け取りを始める writes it. It is not used when there is a `フォームの送り先`
 |`コメントを閉じる日数` |No comments this many days after the date of the post (default 0: never closes)
 |`返信の深さ` |How deep replies are indented (default 5)
 |===
@@ -1376,6 +1394,7 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |コンタクトフォーム |`officepress forms <folder>`
 |フォームを追加 |`officepress form-new <folder> <title> --kind contact --to <address>` (`--page` also makes the fixed page. Kinds: `contact`, `department`, `reply`, `brochure`, `booking`, `event`, `survey`)
 |Copy or remove a form |`officepress form-copy <folder> <id>`, `officepress form-delete <folder> <id>`
+|Start to receive forms on a site of one person |`officepress forms-start <folder>`
 |受信メッセージ |`officepress inquiries <folder>` (`--state inbox`, `waiting`, `spam` or `trash`)
 |The plugins, 有効化 and 無効化 |`officepress plugins <folder>`, `officepress plugin <folder> mail-check on` (or `off`). The others are `toc`, `related`, `analytics`, `members`, `shop` and `chat`
 |会員 |`officepress members <folder>` (`--state active`, `pending`, `new` or `stopped`)

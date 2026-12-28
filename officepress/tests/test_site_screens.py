@@ -720,6 +720,59 @@ async def drive_contributor(page, folder):
     check(t("m_appearance") in words(a.menu) and t("publish") in words(a.bar) and not a.fixed, "a new role")
 
 
+async def drive_personal(page, folder):
+    """The contact forms on a site of one person: Cloudflare receives them, and this PC takes them from there."""
+    a = app.SiteApp(page, folder)
+    await a.start()
+    f = forms.save_form(folder, forms.new_form("contact"))
+    toml, asked, new = os.path.join(folder, "サイト.toml"), [], [2]
+
+    def start(where):
+        asked.append(where)
+        write(toml, read(toml) + 'フォームのデータベース = "11111111-2222-3333-4444-555555555555"\n')
+
+    def fetch(where):
+        asked.append("fetch")
+        if new[0] is None:
+            raise site.SiteError("つながりません")
+        for n in range(new[0]):
+            i = f"20261228-10000{n}-0000000{n}"
+            inq._write(os.path.join(inq.store_path(where), i + ".json"), {
+                "id": i, "date": f"2026-12-28 10:00:0{n}", "state": "inbox", "form": f.title, "subject": f"題{n}", "name": "人", "email": "",
+                "fields": [["your-name", "人"]], "mail": {}})
+        n, new[0] = new[0], 0
+        return n
+    kept = inq.start_forms, inq.fetch_inquiries
+    inq.start_forms, inq.fetch_inquiries = start, fetch
+    try:
+        os.makedirs(inq.store_path(folder))
+        await call(a.go("inquiries"))
+        check(t("forms_start_help") in words(a.body) and not asked and not a.error.value, "nothing is asked before the start")
+        await call(a.go("forms"))
+        said = words(a.body)
+        check(t("forms_personal") in said and t("forms_help") not in said and not [w for w in said if "送信先" in w], said)
+        await click(a.body, t("forms_start"))
+        check(asked == [folder] and a.status.value == t("forms_started") and t("forms_start") not in words(a.body), (asked, a.error.value))
+        await call(a.go("new_form"))
+        check(words(a.body).count(t("use_kind")) == len(forms.KINDS) - 1 and forms.KINDS["department"][0] not in words(a.body), words(a.body))
+        await a.open_form(f.id)
+        check(t("tab_messages") in words(a.body) and t("tab_mail") not in words(a.body), "no mail is sent, so there is no mail to write")
+        await call(a.go("inquiries"))
+        check(a.status.value == t("inq_fetched", n=2) and "題0" in words(a.body) and asked[1:] == ["fetch"], (a.status.value, a.error.value))
+        await click(a.body, "題0")
+        await click(a.body, t("inq_to_trash"))
+        check(asked[1:] == ["fetch"] and t("inq_trash") + "(1)" in words(a.body) and a.status.value == t("inq_moved", n=1), (asked, a.error.value))
+        new[0] = None
+        await click(a.head_buttons, t("reload"))
+        check("つながりません" in a.error.value and "題1" in words(a.body), "without the network, those of this PC")
+    finally:
+        inq.start_forms, inq.fetch_inquiries = kept
+
+
+one = os.path.join(root, "一人")
+site.setup_personal(one, "一人のサイト", "山田 花子", "hanako-blog")
+asyncio.run(drive_personal(Page(), one))
+
 if os.name != "nt":      # the server's hook is a shell script
     from officepress import _siteserver as srv
     srv._save_writers(bare, {i: {"名前": n, "メール": i + "@example.com", "役割": role, "鍵": ""}

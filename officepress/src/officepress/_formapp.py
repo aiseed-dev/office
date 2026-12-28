@@ -6,20 +6,27 @@ from __future__ import annotations
 import re
 from urllib.parse import unquote
 
+from . import _cloudforms as cloudforms
 from . import _forms as forms
 from . import _inquiries as inquiries
 from . import _mailcheck as mailcheck
 from . import _sitecontent as content
 from . import _siteapp as app
 from . import _siteops as ops
+from . import site as _site
 
 T = {
     "m_contact": "お問い合わせ", "m_forms": "コンタクトフォーム", "m_new_form": "コンタクトフォームを追加", "menu_new_form": "フォームを追加", "m_inquiries": "受信メッセージ",
     # the list of forms
     "forms_help": "フォームは、ページにショートコードを書いて入れます。「ページを作る」を押すと、フォームの入った固定ページを作ります。"
                   "送られた内容は、自社のサーバーで動かすプログラム(officepress receive)が受け取ります。",
-    "forms_personal": "お問い合わせを受け取るには、自社のサーバーが必要です。個人で使うサイト(Cloudflare Pages)だけでは受け取れないので、"
-                      "フォームは作れますが、公開したページには出ません。",
+    "forms_personal": "フォームは、ページにショートコードを書いて入れます。「ページを作る」を押すと、フォームの入った固定ページを作ります。"
+                      "送られた内容は Cloudflare に入り、「受信メッセージ」を開いたときに、この PC に移します。メールは送りません。",
+    "forms_start_help": "フォームを受け取る準備が、まだできていません。「受け取りを始める」を押すと、自分の Cloudflare のアカウントに、"
+                        "送られた内容を入れるデータベース(D1)を作ります。無料のアカウントで使えます。"
+                        "API トークンには、「Cloudflare Pages」のほかに「D1」の「編集」(Edit)の権限が要ります。",
+    "forms_start": "受け取りを始める", "p_forms_start": "Cloudflare にデータベースを作っています…",
+    "forms_started": "フォームを受け取る準備ができました。「公開」を押すと、サイトにフォームが出ます。",
     "col_shortcode": "ショートコード", "col_pages": "ページ", "copy": "コピー", "duplicate": "複製", "make_page": "ページを作る",
     "no_forms": "コンタクトフォームはまだありません。", "form_made_page": "固定ページ「{path}」を作りました。「公開」を押すと、サイトに載ります。",
     "form_deleted": "「{name}」を削除しました。", "form_delete_ask": "「{name}」を削除します。もう一度「削除」を押すと、削除します。",
@@ -43,7 +50,8 @@ T = {
     "messages_help": "フォームを送った人に出す文です。空にすると、元の文に戻ります。",
     # the messages
     "inq_help": "サーバーに届いたお問い合わせです。氏名や連絡先が入っているので、サイトのフォルダーと履歴には入りません。",
-    "inq_personal": "お問い合わせを受け取るには、自社のサーバーが必要です。「チームで使う」サイトで、サーバーに届いたメッセージをここで読めます。",
+    "inq_personal": "この PC に移したお問い合わせです。氏名や連絡先が入っているので、サイトのフォルダーと履歴には入りません。置き場所: {folder}",
+    "inq_fetched": "新しいメッセージが {n} 件あります。", "p_fetch": "Cloudflare から移しています…",
     "inq_inbox": "受信トレイ", "inq_spam": "スパム", "inq_trash": "ゴミ箱", "inq_waiting": "確認待ち", "inq_to_inbox": "受信トレイへ移動",
     "waiting_help": "メールアドレスの本人確認が、まだ済んでいないメッセージです。フォームのメールは、まだ送っていません。{days} 日たつと消えます。",
     "meta_check": "メールアドレス", "check_yes": "本人の物と確認しました({by}、{date})", "check_no": "本人の物か、確認していません",
@@ -168,12 +176,24 @@ class FormScreens:
         self.form = None
         self.form_dirty = self.form_warned = False
         self.open_screen("forms", t("m_forms"), [(t("m_new_form"), self.go("new_form"))])
-        items = [ft.Text(t("forms_help"), size=12, color=app.QUIET)]
-        if app.is_personal_site(self.folder):
-            items.append(ft.Text(t("forms_personal"), size=13, color=ft.Colors.ORANGE_800))
+        personal = app.is_personal_site(self.folder)
+        items = [ft.Text(t("forms_personal" if personal else "forms_help"), size=12, color=app.QUIET)]
+        if personal and self.forms_wait():
+            items.append(self.white_box([ft.Text(t("forms_start_help"), size=13), ft.Row([self.blue_button(t("forms_start"), self.do_forms_start)])]))
         items += [ft.Text(b, size=12, color=ft.Colors.RED_700, selectable=True) for b in bad]
         items += [self.form_card(f, pages[f.id]) for f in found] or [ft.Text(t("no_forms"))]
         self.set_body(*items)
+
+    def forms_wait(self) -> bool:
+        """True if this site of one person does not receive forms yet."""
+        s = _site.load_settings(self.folder)
+        return not (cloudforms.database(s) or s.form_action.strip())
+
+    async def do_forms_start(self, _e=None):
+        ok, _r = await self.work(app.t("p_forms_start"), inquiries.start_forms, self.folder)
+        if ok:
+            await self.go_forms()
+            self.say(app.t("forms_started"))
 
     def form_card(self, f, pages: list):
         ft, t = app.ft, app.t
@@ -183,7 +203,7 @@ class FormScreens:
         where += [self.link(title, self.later(self.open_article, path), size=12) for path, title in pages[:4]]
         if not pages:
             where.append(self.link(t("make_page"), self.later(self.do_form_page, f.id), size=12))
-        notes = forms.check_form(f)
+        notes = forms.check_form(f, not app.is_personal_site(self.folder))
         lines = [self.link(f.title, self.later(self.open_form, f.id), size=14, bold=True), self.shortcode_row(f), ft.Row(where, spacing=10)]
         lines += [ft.Text(n, size=12, color=ft.Colors.ORANGE_800) for n in notes[:3]]
         return self.white_box([*lines, ft.Row(acts, spacing=12)])
@@ -233,10 +253,12 @@ class FormScreens:
         self.form = None
         self.form_dirty = self.form_warned = False
         self.open_screen("new_form", t("m_new_form"))
+        # "department" chooses who gets the mail, and a site of one person sends no mail
+        kinds = {k: v for k, v in forms.KINDS.items() if k != "department" or not app.is_personal_site(self.folder)}
         self.set_body(ft.Text(t("kinds_help"), size=12, color=app.QUIET), *[self.white_box([
             ft.Text(title, size=14, weight=ft.FontWeight.W_600, color=app.PAGE_INK), ft.Text(about, size=12, color=app.QUIET),
             ft.Row([self.small_button(t("use_kind"), self.later(self.do_new_form, kind))])])
-            for kind, (title, about, _form) in forms.KINDS.items()])
+            for kind, (title, about, _form) in kinds.items()])
 
     async def do_new_form(self, kind: str):
         f = forms.new_form(kind)
@@ -270,13 +292,13 @@ class FormScreens:
     def fill_form(self):
         ft, t, f = app.ft, app.t, self.form
         tabs = [self.link(t("tab_" + k), self.later(self.do_form_tab, k), app.PAGE_INK if k == self.form_tab else app.LINK, size=14,
-                          bold=k == self.form_tab) for k in ("form", "mail", "messages")]
+                          bold=k == self.form_tab) for k in ("form", "mail", "messages") if k != "mail" or not app.is_personal_site(self.folder)]
         rows = [ft.Row([self.field(t("f_title"), f.title, expand=True, on_change=self.typed(f, "title"))])]
         if f.path:
             rows.append(self.shortcode_row(f))
         rows.append(ft.Row(tabs, spacing=18))
         rows.append(self.white_box({"form": self.tab_form, "mail": self.tab_mail, "messages": self.tab_messages}[self.form_tab]()))
-        notes = forms.check_form(f)
+        notes = forms.check_form(f, not app.is_personal_site(self.folder))
         if notes:
             rows += [ft.Text(t("form_notes"), size=13, weight=ft.FontWeight.W_600)]
             rows += [ft.Text(n, size=12, color=ft.Colors.ORANGE_800, selectable=True) for n in notes]
@@ -375,19 +397,23 @@ class FormScreens:
         self.inq_view, self.inq_page = "inbox", 1
         await self.load_inquiries()
 
-    async def load_inquiries(self, _e=None):
+    async def load_inquiries(self, _e=None, fetch: bool = True):
+        """`fetch` False: only what is on this PC, for a site of one person."""
         ft, t = app.ft, app.t
         self.form = None
         self.inq_picks, self.inq_ask, self.inq_table = set(), [], False
         self.open_screen("inquiries", t("m_inquiries"), [(t("reload"), self.load_inquiries)])
-        if app.is_personal_site(self.folder):
-            self.set_body(ft.Text(t("inq_personal")))
-            return
         self.set_body()
+        new, why = 0, ""
+        if fetch and app.is_personal_site(self.folder) and not self.forms_wait():
+            ok, new = await self.work(t("p_fetch"), inquiries.fetch_inquiries, self.folder)
+            why = "" if ok else self.error.value       # those of this PC are still shown
         ok, found = await self.work(t("p_inquiries"), inquiries.list_inquiries, self.folder)
         self.inq_items = found if ok else []
         if self.screen == "inquiries" and ok:
             self.fill_inquiries()
+            if why or new:
+                self.say(t("inq_fetched", n=new) if new else "", why)
             self.page.update()
 
     def fill_inquiries(self):
@@ -426,7 +452,10 @@ class FormScreens:
                                    bgcolor=app.STRIPE if n % 2 == 0 else "#ffffff"))
         table = ft.Container(bgcolor="#ffffff", border=ft.Border.all(1, app.LINE), content=ft.Column(rows, spacing=0))
         self.body.controls = [ft.Container(height=1), ft.Text(t("waiting_help", days=mailcheck.KEEP_DAYS) if self.inq_view == inquiries.WAITING
-                                                               else t("inq_help"), size=12, color=app.QUIET), ft.Row(views, spacing=14),
+                                                               else t("inq_personal", folder=inquiries.store_path(self.folder)) if app.is_personal_site(self.folder)
+                                                               else t("inq_help"), size=12, color=app.QUIET, selectable=True),
+                              *([ft.Text(t("forms_start_help"), size=13), ft.Row([self.small_button(t("m_forms"), self.go("forms"))])]
+                                if app.is_personal_site(self.folder) and self.forms_wait() else []), ft.Row(views, spacing=14),
                               ft.Row(bar, spacing=10), table if shown else ft.Text(t("no_inquiries"))]
 
     def inq_box(self, id: str):
@@ -463,7 +492,7 @@ class FormScreens:
         ok, n = await self.work(t("p_inq"), fn, self.folder, *args)
         if not ok:
             return
-        await self.load_inquiries()
+        await self.load_inquiries(fetch=False)
         if not self.error.value:
             self.say(t("inq_deleted" if action == "delete" else "inq_moved", n=n))
 
