@@ -110,10 +110,15 @@ def trail(b, url: str, title: str, page) -> list:
     """The pages from the front page to this one: [(label, url)], this page last. Empty for the
     front page."""
     w = b.words
-    if url in ("index.html", _site.NOT_FOUND):
+    if url in (b.at("index.html"), b.at(_site.NOT_FOUND)):
         return []
-    out = [(w["home"], "index.html")]
-    if page is not None and page.is_article:
+    out = [(w["home"], b.at("index.html"))]
+    section = b.section_of(page) if page is not None else next((x for x in b.sections.values() if x.url == url), None)
+    if section:
+        # the sections above it, and the page of its own
+        above = [x for x in b.sections.values() if (section.path + "/").startswith(x.path + "/") and x.url != url]
+        out += [(x.title, x.url) for x in sorted(above, key=lambda x: len(x.path))]
+    elif page is not None and page.is_article:
         out += [(c, b._cat_url(c)) for c in page.categories[:1] if c in b.cats]
     elif page is not None:
         from . import _shop
@@ -124,11 +129,13 @@ def trail(b, url: str, title: str, page) -> list:
         parts = posixpath.dirname(url).split("/") if posixpath.dirname(url) else []
         for n in range(1, len(parts) + 1):
             d = "/".join(parts[:n])
+            if d + "/" == b.base:
+                continue
             above = urls.get(d + ".html") or urls.get(d + "/index.html")
             if above is not None and above.url != url:
                 out.append((above.title, above.url))
-    elif url not in ("archive.html", *_SHOP_PAGES):
-        out.append((w["archive"], "archive.html"))
+    elif url not in (b.at("archive.html"), *_SHOP_PAGES):
+        out.append((w["archive"], b.at("archive.html")))
         for terms, url_of in ((b.cats, b._cat_url), (b.tags, b._tag_url)):
             title = next((c for c in terms if url_of(c) == url), title)
     return out + [(title, url)]
@@ -147,15 +154,20 @@ def breadcrumbs(b, url: str, steps: list) -> str:
 
 
 def neighbours(b, page) -> str:
-    """The links to the article before this one (older) and after it (newer)."""
-    if page not in b.articles:
+    """The links to the article before this one (older) and after it (newer). In a folder with a list
+    they are the pages beside it in the list."""
+    section = b.section_of(page)
+    row = b.in_sections[section.path] if section else b.articles
+    if section and section.sort == "order":
+        row = row[::-1]                  # the first one comes before the second
+    if page not in row:
         return ""
-    i, w, out = b.articles.index(page), b.words, []
-    if i + 1 < len(b.articles):
-        p = b.articles[i + 1]
+    i, w, out = row.index(page), b.words, []
+    if i + 1 < len(row):
+        p = row[i + 1]
         out.append(f'<a class="prev" rel="prev" href="{_esc(_site._href(page.url, p.url))}">‹ {_esc(w["prev"])}: {_esc(p.title)}</a>')
     if i > 0:
-        p = b.articles[i - 1]
+        p = row[i - 1]
         out.append(f'<a class="next" rel="next" href="{_esc(_site._href(page.url, p.url))}">{_esc(w["next"])}: {_esc(p.title)} ›</a>')
     return f'<nav class="post-nav" aria-label="{_esc(w["around"])}">' + " ".join(out) + "</nav>\n" if out else ""
 
@@ -188,6 +200,8 @@ def site_file(b, page_rel: str, link: str) -> str:
     path = top if path.startswith("/") else posixpath.normpath(posixpath.join(posixpath.dirname(page_rel), path))
     if not os.path.isfile(os.path.join(b.folder, *path.split("/"))) and os.path.isfile(os.path.join(b.folder, *top.split("/"))):
         path = top           # the import of WordPress writes the featured picture from the top of the site
+    elif not os.path.isfile(os.path.join(b.folder, *path.split("/"))) and top in b.static:
+        path = top
     return "" if path == "." or path.startswith("..") else path
 
 
@@ -212,7 +226,7 @@ def take_picture(b, page):
     src = os.path.join(b.folder, *path.split("/")) if path else ""
     if src and os.path.isfile(src):
         (b.private_copies if page.members else b.copies)[path] = src
-    else:
+    elif path not in b.static:
         b.r.broken_links.append((page.rel, page.image))
         page.image = ""
 
@@ -230,7 +244,7 @@ def social_picture(b, page) -> str:
         if urlsplit(link).scheme in ("http", "https"):
             return link
         path = site_file(b, page.rel, link)
-        if path in b.copies or path in dict(page.assets):
+        if path in b.copies or path in b.static or path in dict(page.assets):
             return b.s.url + quote(path, safe="/-_.~")
     return b.s.url + quote(b.social_image, safe="/-_.~") if b.social_image else ""
 
@@ -243,7 +257,7 @@ _LOCALES = {"ja": "ja_JP", "en": "en_US"}
 def head_tags(b, url: str, title: str, description: str, page, html: str) -> str:
     """The lines for search engines and social sites. They have full addresses, so a site without
     `URL` has none. What the design writes itself is not written again."""
-    if not b.s.url or url == _site.NOT_FOUND:
+    if not b.s.url or url == b.at(_site.NOT_FOUND):
         return ""
     here, out = address(b, url), []
 
@@ -253,6 +267,10 @@ def head_tags(b, url: str, title: str, description: str, page, html: str) -> str
 
     if not re.search(r"""<link\b[^>]*rel=["']canonical["']""", html, re.I):
         out.append(f'<link rel="canonical" href="{_esc(here)}">')
+    same = [(x.s.language, there) for x, there, is_it in b.versions(url) if is_it]
+    if len(same) > 1 and not re.search(r"""<link\b[^>]*rel=["']alternate["'][^>]*hreflang=""", html, re.I):
+        for code, there in same + ([("x-default", same[0][1])] if b.versions(url)[0][2] else []):
+            out.append(f'<link rel="alternate" hreflang="{_esc(code)}" href="{_esc(address(b, there))}">')
     if not re.search(r"""<meta\b[^>]*property=["']og:""", html, re.I):
         text = " ".join(description.split())
         picture = social_picture(b, page)
@@ -281,7 +299,7 @@ def sitemap(b):
     for members and the page for a missing address are not in it."""
     if not b.s.url or not b.s.search_engines:
         return
-    out = {old for old, _new in b.r.redirects} | {p.url for p in b.pages if p.members} | {_site.NOT_FOUND}
+    out = {old for old, _new in b.r.redirects} | {p.url for p in b.pages if p.members} | {_site.NOT_FOUND} | b.made_not_found
     pages = sorted(u for u in b.files if u.endswith(".html") and u not in out)
     b.files.setdefault("sitemap.xml", (
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

@@ -14,9 +14,9 @@ import posixpath
 import re
 import shutil
 import tempfile
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
-from . import _blocks
+from . import _blocks, _patterns
 from . import _siteops as ops
 from . import site as _site
 
@@ -65,8 +65,8 @@ _MD_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,}).*?(?:^ {0,3}\1[`~]*[ \t\r]*$|\Z)",
 _MD_CODE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)", re.S)
 _MD_LINK = re.compile(r"\]\(\s*(<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))+)")
 _MD_REF = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*(<[^>\n]*>|\S+)", re.M)
-_ATTR_LINK = re.compile(r"\b(?:src|href)\s*=\s*([\"'])(.*?)\1", re.I | re.S)
-_ADOC_LINK = re.compile(r"(?:image::|image:(?!:)|link:|include::|xref:)([^\[\n]+)\[")
+_ATTR_LINK = re.compile(r"\b(?:src|href|poster)\s*=\s*([\"'])(.*?)\1", re.I | re.S)
+_ADOC_LINK = re.compile(r"(?:image::|image:(?!:)|video::|audio::|link:|include::|xref:)([^\[\n]+)\[")
 _ADOC_LISTING = re.compile(r"^(-{4,}|\.{4,})[ \t\r]*$.*?^\1[ \t\r]*$", re.M | re.S)
 
 
@@ -122,11 +122,11 @@ def page_links(folder: str, rel: str, text: str | None = None) -> list:
 
 
 def _other_texts(folder: str) -> str:
-    """The settings and the design files as one text (they may name a picture)."""
+    """The settings, the design files and the patterns as one text (they may name a picture)."""
     texts = []
     p = _site.settings_path(folder)
     paths = [p] if p else []
-    for name in (_site.DESIGN_DIR, _site.OTHER_DESIGNS_DIR):
+    for name in (_site.DESIGN_DIR, _site.OTHER_DESIGNS_DIR, _patterns.FOLDER):
         for root, _dirs, files in os.walk(os.path.join(folder, name)):
             paths += [os.path.join(root, n) for n in files if n.lower().endswith((".html", ".css"))]
     for p in paths:
@@ -336,6 +336,102 @@ def duplicate_page(folder: str, path: str, now=None):
             _set_line(f, new, ("date", "日付"), day)
             if who:
                 _set_line(f, new, ("author", "著者"), who)
+    return ops._read_info(f, new)
+
+
+# ---------------------------------------------------------------- a page in another language
+
+
+def _moved_links(folder: str, rel: str, new: str, text: str, prefix: str) -> str:
+    """The text of the page `rel` for the place `new`: its links lead to the same files, or to the
+    page in the other language where there is one (`prefix` is the folder of the language)."""
+    suffix = posixpath.splitext(rel)[1].lower()
+    own = _language_folder(folder, rel)
+
+    def moved(link: str) -> str:
+        bare = link.strip()
+        inner = bare[1:-1] if bare.startswith("<") and bare.endswith(">") else bare
+        to = _resolve(rel, inner)
+        if to is None or inner.startswith("/"):
+            return link
+        path = urlsplit(inner).path
+        there = prefix + to[len(own):]
+        made = to[len(own):] in ("index.html", "archive.html")        # each language has these, made by the build
+        if to.startswith(own) and to.lower().endswith(_site.PAGE_SUFFIXES) and (made or there == new or os.path.isfile(_abs(folder, there))):
+            to = there
+        path_new = posixpath.relpath(to, posixpath.dirname(new) or ".")
+        if unquote(path) != path:
+            path_new = quote(path_new, safe="/-_.~")
+        return bare.replace(path, path_new, 1)
+
+    def in_match(m, group):
+        a, b = m.start(group) - m.start(), m.end(group) - m.start()
+        return m.group(0)[:a] + moved(m.group(group)) + m.group(0)[b:]
+
+    code = [(m.start(), m.end()) for rx in ((_MD_FENCE, _MD_CODE) if suffix == ".md" else (_ADOC_LISTING,) if suffix == ".adoc" else ())
+            for m in rx.finditer(text)]
+    rules = [(_ATTR_LINK, 2), (re.compile(r'(【[ \u3000]*ふきだし[^【】\n]*画像\s*[=＝]\s*["“”＂])([^"“”＂]+)'), 2)]
+    rules += [(_MD_LINK, 1), (_MD_REF, 1), (re.compile(r"^(?:image|画像)[ \t]*:[ \t]*[\"']?([^\"'\n]+)", re.M), 1)] if suffix == ".md" else []
+    rules += [(_ADOC_LINK, 1), (re.compile(r"^:(?:image|画像):[ \t]*(\S.*)$", re.M), 1)] if suffix == ".adoc" else []
+    spans: dict = {}
+    for rx, group in rules:
+        for m in rx.finditer(text):
+            if not any(a <= m.start() < b for a, b in code):
+                spans.setdefault((m.start(group), m.end(group)), moved(m.group(group)))
+    out, pos = [], 0
+    for (a, b), words in sorted(spans.items()):
+        if a >= pos:
+            out += [text[pos:a], words]
+            pos = b
+    return "".join(out) + text[pos:]
+
+
+def _language_folder(folder: str, rel: str) -> str:
+    head, slash, _rest = rel.partition("/")
+    return head + "/" if slash and head in _site.load_settings(folder).languages else ""
+
+
+def translations(folder: str, path: str, paths=None) -> dict:
+    """The page in the other languages of the site: {code: path, or "" if there is none}. `paths` are
+    the pages of the site, if they are known."""
+    f = ops._site_folder(folder)
+    s = _site.load_settings(f)
+    rel = _rel(f, path)
+    own = _language_folder(f, rel)
+    stem = posixpath.splitext(rel[len(own):])[0]
+    found = {posixpath.splitext(p)[0]: p for p in (_pages(f) if paths is None else paths)}
+    return {code: found.get(prefix + stem, "") for code, prefix in [(s.language, "")] + [(c, c + "/") for c in s.languages] if prefix != own}
+
+
+def add_translation(folder: str, path: str, language: str):
+    """Makes the page in another language, as a draft that begins with the text of this one. It has the
+    same path under the folder of the language, which is what joins the two. The date stays, and the
+    author is this writer. A page that is there already is not changed. Returns the page as listed."""
+    f = ops._site_folder(folder)
+    rel = _rel(f, path)
+    if rel not in _pages(f):
+        raise SiteError(f"no such page: {rel}")
+    s = _site.load_settings(f)
+    if language != s.language and language not in s.languages:
+        raise SiteError(f"the site has no language {language} (サイト.toml: [言語.{language}])")
+    known = translations(f, rel)
+    if language not in known:
+        raise SiteError("this page is in that language already")
+    if known[language]:
+        return ops._read_info(f, known[language])
+    prefix = "" if language == s.language else language + "/"
+    new = prefix + rel[len(_language_folder(f, rel)):]
+    text = _moved_links(f, rel, new, _read(f, rel), prefix)
+    os.makedirs(os.path.dirname(_abs(f, new)), exist_ok=True)
+    with open(_abs(f, new), "wb") as fh:
+        fh.write(text.encode("utf-8"))
+    _set_draft(f, new)
+    who = ops.writer(f)["name"] if os.path.exists(os.path.join(f, ".git")) else ""
+    if who and ops._read_info(f, rel).author:
+        if new.lower().endswith(".md"):
+            ops.set_article_meta(f, new, author=who)
+        else:
+            _set_line(f, new, ("author", "著者"), who)
     return ops._read_info(f, new)
 
 
@@ -741,6 +837,9 @@ def add_commands(cmd):
     p.add_argument("path", help="the page, under the site folder")
     p = cmd("duplicate", "copy an article or a fixed page, as a draft")
     p.add_argument("path", help="the page, under the site folder")
+    p = cmd("translate", "make a page in another language of the site, as a draft")
+    p.add_argument("path", help="the page, under the site folder")
+    p.add_argument("language", help="the code of the language, as in サイト.toml (en)")
     p = cmd("rename", "give a page another file name (readers of the old address are sent on)")
     p.add_argument("path", help="the page, under the site folder")
     p.add_argument("name", help="the new name (a date in front of an article name is kept)")
@@ -773,6 +872,10 @@ def run(a, emit):
     elif a.cmd == "duplicate":
         r = duplicate_page(a.folder, a.path)
         emit(r, js, f"duplicated: {a.path} -> {r.path}")
+        return 0
+    elif a.cmd == "translate":
+        r = add_translation(a.folder, a.path, a.language)
+        emit(r, js, f"translation: {a.path} -> {r.path}")
         return 0
     elif a.cmd == "rename":
         r = rename_page(a.folder, a.path, a.name)

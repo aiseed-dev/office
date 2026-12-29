@@ -251,7 +251,8 @@ for tag in site._UNIT_TAGS:
     check(f"`{tag}`" in txt, tag)
 check("officepress design-check" in txt and "officepress design-preview" in txt, "commands")
 check(set(design.KINDS) == set(site.DESIGN_FILES), "KINDS")
-src = inspect.getsource(site._Builder.design_render) + inspect.getsource(site._Builder._article_item)
+src = inspect.getsource(site._Builder.design_render) + inspect.getsource(site._Builder._article_item) \
+    + inspect.getsource(site._Builder.language_items)
 keys = {k for k in re.findall(r'"([^"\n]+)":', src) if re.search(r"[^\x00-\x7f]", k)}
 tables = set(design.SCALARS) | set(design.GROUPS) | {i for _w, items in design.GROUPS.values() for i in items}
 check(keys == tables, ("the builder and the tables differ", keys ^ tables))

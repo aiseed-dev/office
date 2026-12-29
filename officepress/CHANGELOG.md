@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+* A folder can have a page that lists what is in it, by date or by number: the table `[一覧.<folder>]` of サイト.toml. The breadcrumbs and the links before and after follow the list.
+* A site can have more than one language: the table `[言語.<code>]` and a folder with the name of the code. Each language has its own front page, lists, menu, feed and 404 page. Every page has links to the other languages, and `hreflang` for search engines. 英語版を追加 in the list of posts makes the page in the other language. The command is `officepress translate`, and the operations are `add_translation` and `translations`. The fixed texts of a design are changed with `[言語.<code>.文言]`. A design made before needs the mark `{言語の切り替え}`.
+* The folder `静的ファイル/` is published as it is, for JavaScript, pages of other programs, `_headers` and `_redirects`. Names that begin with a dot are left out, except `.well-known`.
+* Patterns: `パターン/<name>.html` appears in every page that has the line `【パターン <name>】`.
+* Pages in AsciiDoc can have videos and sounds (`video::`, `audio::`), blocks with a class (`[.note]`), and diagrams for the Mermaid script of a design. Before, a part of them was lost or came out as text.
 * A site of one person can use contact forms too, without a server of its own. 受け取りを始める on the screen コンタクトフォーム makes a free database (D1) in the writer's own Cloudflare account. What visitors send goes there, and the app moves it to the PC when 受信メッセージ is opened. No mail is sent. The API token also needs the permission "D1: Edit". The command is `officepress forms-start`.
 * The app shows errors, warnings and the messages of the history in Japanese. Before, some of them were in English, such as "URL is not set in the settings" on the screen before publishing. Python and the command line give the same messages as before.
 

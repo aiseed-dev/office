@@ -28,6 +28,8 @@ main.inner { padding-top: 2.5rem; padding-bottom: 3.5rem; }
   .menu-item:hover .sub-menu, .menu-item:focus-within .sub-menu { display: block; }
   .sub-menu a { display: block; }
 }
+.languages { display: flex; gap: .25rem 1rem; font-size: .85rem; color: #fff; }
+.languages a { color: #d6e4ef; }
 .hero { background: linear-gradient(135deg, var(--dark), var(--accent)); color: #fff; padding: 4rem 0 4.5rem; }
 .hero h1 { font-size: clamp(1.7rem, 5vw, 2.6rem); line-height: 1.4; margin: 0 0 .75rem; }
 .hero p { margin: 0 0 1.2rem; font-size: 1.1rem; max-width: 40rem; }

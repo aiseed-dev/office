@@ -18,6 +18,7 @@ or more after `now` is scheduled and is left out until a later build (see `is_sc
 
 from __future__ import annotations
 
+import copy
 import datetime as _dt
 import html as _html
 import json
@@ -29,7 +30,7 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html.parser import HTMLParser
 from urllib.parse import quote, unquote, urlsplit
 from xml.sax.saxutils import escape as _xml_escape
@@ -39,9 +40,12 @@ __all__ = ["Settings", "Page", "Report", "load_settings", "scan", "build"]
 SETTINGS_NAMES = ("サイト.toml", "site.toml")
 DEFAULT_OUT = "公開"
 # Folders that hold no pages: the formats, the templates and the output.
-# ごみ箱 holds deleted articles, コメント the comment files, フォーム the contact forms and プラグイン the
-# settings of the plugins: none is a page.
-SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ほかのデザイン", "ごみ箱", "コメント", "フォーム", "プラグイン", "__pycache__"}
+# ごみ箱 holds deleted articles, コメント the comment files, フォーム the contact forms, プラグイン the
+# settings of the plugins, パターン the pieces of HTML (`_patterns`) and 静的ファイル the files that are
+# published as they are: none is a page.
+STATIC_DIR = "静的ファイル"
+SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ほかのデザイン", "ごみ箱", "コメント", "フォーム", "プラグイン", "パターン",
+             STATIC_DIR, "__pycache__"}
 DESIGN_DIR = "デザイン"
 # The designs that are not in use, one folder each (`_design.switch_design`)
 OTHER_DESIGNS_DIR = "ほかのデザイン"
@@ -102,7 +106,41 @@ _KEYS = {
     "フォームのデータベース": ("form_database", "", str),
 }
 _ALIASES = {en: ja for ja, (en, _d, _t) in _KEYS.items()}
-_ALIASES.update({"menu": "メニュー", "categories": "カテゴリー", "menu2": "メニュー2"})
+_ALIASES.update({"menu": "メニュー", "categories": "カテゴリー", "menu2": "メニュー2", "sections": "一覧", "words": "文言"})
+
+# What [一覧.<folder>] and [言語.<code>] take: the Japanese key and its English alias -> the name here
+_SECTION_KEYS = {"タイトル": "title", "説明": "note", "並べ方": "sort"}
+_LANGUAGE_KEYS = {"名前": "label", "タイトル": "title", "説明": "description", "ヘッダー": "header", "フッター": "footer",
+                  "日付の書式": "date_format"}
+_SORTS = {"日付": "date", "順番": "order", "date": "date", "order": "order"}
+# How a language is called in the links that change it
+_LANGUAGE_NAMES = {"ja": "日本語", "en": "English", "zh": "中文", "ko": "한국어", "fr": "Français", "de": "Deutsch",
+                   "es": "Español", "pt": "Português", "it": "Italiano", "vi": "Tiếng Việt", "th": "ไทย", "id": "Bahasa Indonesia"}
+
+
+@dataclass
+class Section:
+    """A folder with a page that lists what is in it (`[一覧.<folder>]`)."""
+    path: str                 # the folder, with "/"
+    title: str = ""
+    note: str = ""
+    sort: str = "date"        # "date": the newest first. "order": the number in the head of the pages
+
+    @property
+    def url(self) -> str:
+        return self.path + "/index.html"
+
+
+@dataclass
+class Language:
+    """Another language of the site (`[言語.<code>]`): its pages are in the folder `<code>/`."""
+    code: str
+    given: dict = field(default_factory=dict)      # attributes of `Settings` with another value
+    label: str = ""
+    menu: list | None = None
+    menu2: list = field(default_factory=list)
+    submenus: dict = field(default_factory=dict)
+    words: dict = field(default_factory=dict)      # a text of the design -> the text in this language
 
 
 @dataclass
@@ -146,7 +184,15 @@ class Settings:
     category_notes: dict = field(default_factory=dict)
     # (label, link) in order. None: the default menu is made from the pages.
     menu: list | None = None
+    sections: dict = field(default_factory=dict)   # folder -> Section
+    languages: dict = field(default_factory=dict)  # code -> Language (not the language of the site itself)
     problems: list = field(default_factory=list)
+
+    def for_language(self, code: str) -> "Settings":
+        """The settings of the pages in another language."""
+        lang = self.languages[code]
+        return replace(self, language=code, **{"description": "", "header": "", **lang.given},
+                       menu=lang.menu, menu2=lang.menu2, submenus=lang.submenus)
 
 
 def _mini_toml(text: str) -> dict:
@@ -244,6 +290,10 @@ def load_settings(folder: str) -> Settings:
         ja = _ALIASES.get(key, key)
         # [メニュー.<label>]: the entries under one entry of the menu (one level)
         head, dot, under = key.partition(".")
+        if dot and _ALIASES.get(head, head) in ("一覧", "言語") and isinstance(value, dict):
+            take = _take_section if _ALIASES.get(head, head) == "一覧" else _take_language
+            s.problems += [f"{os.path.basename(path)}: {x}" for x in take(s, under.strip().strip('"'), value)]
+            continue
         if dot and _ALIASES.get(head, head) == "メニュー" and isinstance(value, dict):
             s.submenus[under.strip().strip('"')] = [(str(k), str(v)) for k, v in value.items()]
             continue
@@ -288,12 +338,76 @@ def load_settings(folder: str) -> Settings:
         for label in s.submenus:
             if label not in labels:
                 s.problems.append(f"{os.path.basename(path)}: メニュー.{label}: the menu has no entry '{label}'")
+    for lang in s.languages.values():
+        labels = {label for label, _link in lang.menu or []}
+        for label in lang.submenus:
+            if label not in labels:
+                s.problems.append(f"{os.path.basename(path)}: 言語.{lang.code}.メニュー.{label}: the menu has no entry '{label}'")
+    if s.language.strip().lower() in (code.lower() for code in s.languages):
+        s.problems.append(f"{os.path.basename(path)}: 言語.{s.language}: this is the language of the site itself")
+        s.languages = {c: x for c, x in s.languages.items() if c.lower() != s.language.strip().lower()}
     if s.mode.strip().lower() not in ("", "個人", "チーム", "personal", "team"):
         s.problems.append(f"{os.path.basename(path)}: 使い方 '{s.mode}' is not known (use 個人 or チーム)")
     s.url = s.url.strip()
     if s.url and not s.url.endswith("/"):
         s.url += "/"
     return s
+
+
+def _table_values(value: dict, keys: dict, where: str, out: list) -> dict:
+    """The keys of a table that are known, under their names here."""
+    found = {}
+    for k, v in value.items():
+        name = keys.get(k) or (k if k in keys.values() else None)
+        if name is None:
+            out.append(f"{where}: unknown key {k}")
+        else:
+            found[name] = str(v)
+    return found
+
+
+def _take_section(s: Settings, under: str, value: dict) -> list:
+    """Reads the table [一覧.<folder>]. Returns what is wrong with it."""
+    out: list = []
+    path = posixpath.normpath(under.strip().strip("/") or ".")
+    if path == "." or path.startswith("..") or path.split("/")[0] in SKIP_DIRS:
+        return [f"一覧.{under}: this folder cannot have a list"]
+    got = _table_values(value, _SECTION_KEYS, f"一覧.{under}", out)
+    sort = _SORTS.get(got.get("sort", "日付").strip())
+    if sort is None:
+        out.append(f"一覧.{under}: 並べ方 '{got['sort']}' is not known (use 日付 or 順番)")
+    s.sections[path] = Section(path, got.get("title", "").strip() or posixpath.basename(path), got.get("note", ""), sort or "date")
+    return out
+
+
+def _take_language(s: Settings, under: str, value: dict) -> list:
+    """Reads the tables [言語.<code>], [言語.<code>.メニュー], [言語.<code>.メニュー.<label>] and
+    [言語.<code>.メニュー2]. Returns what is wrong with them."""
+    code, dot, rest = under.partition(".")
+    code, out = code.strip(), []
+    if not re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", code):
+        return [f"言語.{under}: '{code}' is not a language code (en, zh-Hant ...)"]
+    lang = s.languages.setdefault(code, Language(code, label=_LANGUAGE_NAMES.get(code.split("-")[0].lower(), code)))
+    if not dot:
+        lang.given = _table_values(value, _LANGUAGE_KEYS, f"言語.{under}", out)
+        lang.label = lang.given.pop("label", "").strip() or lang.label
+        if "%" not in lang.given.get("date_format", "%"):
+            out.append(f"言語.{under}: 日付の書式 has a wrong value")
+            del lang.given["date_format"]
+        return out
+    table, dot, label = rest.partition(".")
+    table, items = _ALIASES.get(table, table), [(str(k), str(v)) for k, v in value.items()]
+    if table == "メニュー" and dot:
+        lang.submenus[label.strip().strip('"')] = items
+    elif table == "メニュー":
+        lang.menu = items
+    elif table == "メニュー2" and not dot:
+        lang.menu2 = items
+    elif table == "文言" and not dot:
+        lang.words = dict(items)
+    else:
+        out.append(f"言語.{under}: unknown key {rest}")
+    return out
 
 
 # ---------------------------------------------------------------- pages
@@ -705,10 +819,14 @@ class _Stage:
                 head.append(new)
         if head == [line.rstrip() for line in lines[1:end]]:
             return
+        self.give(rel, "\n".join([lines[0].rstrip(), *head, *lines[end:]]))
+
+    def give(self, rel: str, text: str):
+        """Gives the engine this text in the place of a page. The source is untouched."""
         path = self.path_of(rel)
         os.unlink(path)
         with open(path, "wb") as f:
-            f.write("\n".join([lines[0].rstrip(), *head, *lines[end:]]).encode("utf-8"))
+            f.write(text.encode("utf-8"))
 
     def to_html(self, rel: str) -> tuple[str, list]:
         """Opens the page with the engine and writes it as the Web format. Returns the
@@ -740,7 +858,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
     articles included; `Page.draft` and `Page.scheduled` tell them, and their bodies are not
     made). `now` is the time of the build (see `site_now`; default the present time). Pages
     are sorted by path."""
-    from . import _blocks, _pictures
+    from . import _adoc, _blocks, _patterns, _pictures
 
     folder = os.path.abspath(os.path.expanduser(folder))
     settings = settings or load_settings(folder)
@@ -784,6 +902,10 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                         continue
                     if kind == "md":
                         stage.plain_head(rel, text)
+                    else:
+                        given = _adoc.for_the_engine(text)
+                        if given != text:
+                            stage.give(rel, given)
                     doc_html, extra = stage.to_html(rel)
                     head = _HeadReader()
                     head.feed(doc_html)
@@ -796,6 +918,8 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                     css = re.search(r"<style>\n(.*?)</style>", doc_html, re.S)
                     page.css = css.group(1) if css else ""
                     page.body = _pictures.for_the_web(_line_breaks(_body_of(doc_html), text), text, kind, folder, rel)
+                    if kind == "adoc":
+                        page.body = _adoc.role_classes(page.body, text)
                     # files the engine wrote beside the page (pictures held inside the file)
                     page_dir = posixpath.dirname(rel)
                     for r, data in extra:
@@ -803,7 +927,9 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
             except Exception as e:
                 problems.append(f"{rel}: cannot be read: {e}")
                 continue
-            page.body = _blocks.fill(page.body, lambda words, rel=rel: problems.append(f"{rel}: {words}"))
+            def said(words, rel=rel):
+                problems.append(f"{rel}: {words}")
+            page.body = _blocks.fill(_patterns.fill(page.body, folder, page.url, said), said)
             if not page.title:
                 page.untitled = True
                 page.title = posixpath.splitext(posixpath.basename(rel))[0]
@@ -868,14 +994,19 @@ _TEXT = {
     "ja": {"home": "ホーム", "archive": "記事一覧", "categories": "カテゴリー", "tags": "タグ", "tag": "タグ: {}", "comments": "コメント", "latest": "新着記事",
            "more": "すべての記事", "category": "カテゴリー: {}", "articles": "{} 件", "login": "ログインして読む", "powered": "",
            "missing": "ページが見つかりません", "missing_note": "このアドレスのページはありません。移動したか、削除された可能性があります。",
-           "breadcrumb": "パンくずリスト", "toc": "目次", "prev": "前の記事", "next": "次の記事", "around": "前後の記事",
+           "breadcrumb": "パンくずリスト", "languages": "言語", "toc": "目次", "prev": "前の記事", "next": "次の記事", "around": "前後の記事",
            "related": "関連記事"},
     "en": {"home": "Home", "archive": "Archive", "categories": "Categories", "tags": "Tags", "tag": "Tag: {}", "comments": "Comments", "latest": "Latest articles",
            "more": "All articles", "category": "Category: {}", "articles": "{}", "login": "Log in to read", "powered": "",
            "missing": "Page not found", "missing_note": "There is no page at this address. It may have been moved or deleted.",
-           "breadcrumb": "Breadcrumbs", "toc": "Contents", "prev": "Previous", "next": "Next", "around": "Other articles",
+           "breadcrumb": "Breadcrumbs", "languages": "Languages", "toc": "Contents", "prev": "Previous", "next": "Next", "around": "Other articles",
            "related": "Related articles"},
 }
+
+# The fixed texts of the base designs, for the pages that are not in Japanese. A site has its own in
+# [言語.<code>.文言].
+_DESIGN_WORDS = {"新着記事": "Latest articles", "新着": "Latest", "カテゴリー": "Categories", "すべての記事": "All articles",
+                 "お知らせ": "News", "すべてのお知らせ": "All news", "お知らせを見る": "Read the news", "日付": "Date", "題名": "Title"}
 
 SITE_CSS = """
 /* the common header, menu and lists of the site */
@@ -888,6 +1019,8 @@ SITE_CSS = """
 .menu-item { display: inline-block; vertical-align: top; margin-right: 1.2em }
 .sub-menu { display: block; font-size: .9em }
 .sub-menu a { margin-right: .8em }
+.languages { margin-top: .4em; font-size: .9em }
+.languages > * { margin-right: 1em }
 .site-nav2 a { margin-right: 1.2em }
 .comment-list ol, .comment-list { padding-left: 1.2em }
 .comment-meta { color: #57606a; font-size: .9em }
@@ -1068,9 +1201,10 @@ def _fill_template(text: str, scalars: dict, groups: dict, unknown: set) -> str:
     return re.sub(r"\x00(\d+)\x00", lambda m: results[int(m.group(1))], filled)
 
 
-def _root_relative_links(text: str, url: str) -> str:
+def _root_relative_links(text: str, url: str, base: str = "") -> str:
     """Links in a template are written from the top of the site (`href="style.css"`).
-    Makes them work from the page at `url` (a sub-folder page gets `../style.css`)."""
+    Makes them work from the page at `url` (a sub-folder page gets `../style.css`). `base` is the
+    folder of the language of the page: its front page, archive and feed are there."""
     def fix(m):
         attr, q, link = m.group(1), m.group(2), m.group(3)
         if "{" in link or link == "" or _is_external(link) or link.startswith("/"):
@@ -1078,12 +1212,14 @@ def _root_relative_links(text: str, url: str) -> str:
         sp = urlsplit(link)
         path = posixpath.normpath(unquote(sp.path))
         path = re.sub(r"\.(md|adoc)$", ".html", path, flags=re.I)
+        if path in ("index.html", "archive.html", "feed.xml"):
+            path = base + path
         new = quote(posixpath.relpath(path, posixpath.dirname(url) or "."), safe="/-_.~")
         frag = "#" + sp.fragment if sp.fragment else ""
         return f"{attr}={q}{new}{frag}{q}"
 
     raw = _raw_spans(text)
-    return re.sub(r'\b(href|src)=(["\'])(.*?)\2',
+    return re.sub(r'\b(href|src|poster)=(["\'])(.*?)\2',
                   lambda m: m.group(0) if _in(raw, m.start()) else fix(m), text, flags=re.S | re.I)
 
 
@@ -1103,23 +1239,16 @@ class _Builder:
         self.files: dict = {}          # path under the output -> bytes
         self.copies: dict = {}         # path under the output -> source path
         self.page_urls = {p.rel: p for p in pages}
+        self.built_urls = {p.url: p for p in pages}
+        self.made_urls: set = set()    # the lists that the build makes, of every language
+        self.base = ""                 # the folder of the language of this builder: "" or "en/"
+        self.top = self                # the builder of the main language
+        self.builders = [self]         # one for each language, the main one first
         self.renamed: dict = {}        # former source path of a renamed page -> its path now
         self.never_public: set = set() # former paths the page only had as a draft
-        self.made_not_found = False    # 404.html is the one the build makes
-        self.articles = sorted((p for p in pages if p.is_article),
-                               key=lambda p: (-p.date.timestamp(), p.rel))
-        self.fixed = [p for p in pages if not p.is_article]
-        cats: dict = {}
-        for p in self.articles:
-            for c in p.categories:
-                cats.setdefault(c, []).append(p)
-        self.cats = dict(sorted(cats.items()))
-        tags: dict = {}
-        for p in self.articles:
-            for c in p.tags:
-                tags.setdefault(c, []).append(p)
-        self.tags = dict(sorted(tags.items()))
-        self.cat_slugs, self.tag_slugs = term_slugs(self.cats), term_slugs(self.tags)
+        self.static: dict = {}         # path under the output -> source path, of the files of 静的ファイル/
+        self.made_not_found: set = set()    # the 404.html that the build makes (one in each language)
+        self.take([p for p in pages if not self._language_of(p.rel)])
         self.css_files: dict = {}      # css text -> file name under the output
         self.design: dict = {}         # kind -> template text (the folder デザイン/)
         self.css_base = "style"
@@ -1135,6 +1264,97 @@ class _Builder:
         self.social_image = ""         # `SNSの画像`, if the file is there
         self.form_pages: dict = {}     # id of a form -> the pages (their paths under the output) with it
 
+    def take(self, pages: list):
+        """The pages of this language: the lists, the menu and the feed are made from them."""
+        self.articles = sorted((p for p in pages if p.is_article),
+                               key=lambda p: (-p.date.timestamp(), p.rel))
+        self.fixed = [p for p in pages if not p.is_article]
+        cats: dict = {}
+        for p in self.articles:
+            for c in p.categories:
+                cats.setdefault(c, []).append(p)
+        self.cats = dict(sorted(cats.items()))
+        tags: dict = {}
+        for p in self.articles:
+            for c in p.tags:
+                tags.setdefault(c, []).append(p)
+        self.tags = dict(sorted(tags.items()))
+        self.cat_slugs, self.tag_slugs = term_slugs(self.cats), term_slugs(self.tags)
+        self.sections = {path: x for path, x in self.s.sections.items()
+                         if (path + "/").startswith(self.base) and (self.base or not self._language_of(path + "/"))}
+        self.in_sections: dict = {path: [] for path in self.sections}
+        for p in self.articles + sorted(self.fixed, key=lambda p: (p.order, p.title, p.rel)):
+            x = self.section_of(p)
+            if x and p.url != x.url:
+                self.in_sections[x.path].append(p)
+        for path, x in self.sections.items():
+            if x.sort == "order":
+                self.in_sections[path].sort(key=lambda p: p.order)
+
+    def _language_of(self, rel: str) -> str:
+        head, slash, _rest = rel.partition("/")
+        return head if slash and head in self.s.languages else ""
+
+    def add_languages(self):
+        """A builder for each of the other languages. What they make goes to the same place, so they
+        share everything but the pages, the settings and the words."""
+        for code in self.s.languages:
+            pages = [p for p in self.pages if self._language_of(p.rel) == code]
+            if not pages:
+                self.r.warnings.append(f"言語.{code}: there is no page in the folder {code}/")
+                continue
+            b = copy.copy(self)
+            b.s, b.base = self.s.for_language(code), code + "/"
+            b.words = _words(code)
+            b.take(pages)
+            self.builders.append(b)
+        for b in self.builders:
+            self.made_urls |= {b.at("index.html"), b.at("archive.html"), b.at("feed.xml"), *(x.url for x in b.sections.values()),
+                               *(b._cat_url(c) for c in b.cats), *(b._tag_url(c) for c in b.tags)}
+        if len(self.builders) > 1 and self.design and not any(
+                "{言語の切り替え}" in t or "{言語版." in t for t in self.design.values()):
+            self.r.warnings.append(f"{DESIGN_DIR}/ has no place for the links to the other languages ({{言語の切り替え}})")
+
+    def at(self, name: str) -> str:
+        """The place of the front page, a list or the feed of this language."""
+        return self.base + name
+
+    def section_of(self, page: Page):
+        """The section a page is in: the one of the nearest folder above it, or None."""
+        d = posixpath.dirname(page.rel)
+        while d:
+            if d in self.sections:
+                return self.sections[d]
+            d = posixpath.dirname(d)
+        return None
+
+    def versions(self, url: str) -> list:
+        """The page at `url` in each language: [(builder, its url, True if it is this page and not the
+        front page in its place)]. The pages of two languages belong together when they have the same
+        path under the folder of the language."""
+        rest = url[len(self.base):]
+        out = []
+        for b in self.builders:
+            there = b.at(rest)
+            same = there in b.built_urls or rest in ("index.html", "archive.html") or any(x.url == there for x in b.sections.values())
+            out.append((b, there if same or b is self else b.at("index.html"), same))
+        return out if len(out) > 1 else []
+
+    def language_items(self, url: str) -> list:
+        return [{"ラベル": _esc(b.label()), "リンク": _esc(_href(url, there)), "コード": _esc(b.s.language),
+                 "現在": "current" if b.base == self.base else ""} for b, there, _same in self.versions(url)]
+
+    def label(self) -> str:
+        code = self.s.language.strip()
+        lang = self.s.languages.get(code) if self.base else None
+        return lang.label if lang else _LANGUAGE_NAMES.get(code.split("-")[0].lower(), code)
+
+    def language_links(self, url: str) -> str:
+        """The links to the same page in the other languages."""
+        items = [f'<span lang="{x["コード"]}" aria-current="true">{x["ラベル"]}</span>' if x["現在"] else
+                 f'<a href="{x["リンク"]}" lang="{x["コード"]}" hreflang="{x["コード"]}">{x["ラベル"]}</a>' for x in self.language_items(url)]
+        return f'<nav class="languages" aria-label="{_esc(self.words["languages"])}">{" ".join(items)}</nav>' if items else ""
+
     # --- shared parts
 
     def site_title(self) -> str:
@@ -1144,9 +1364,10 @@ class _Builder:
         """(label, target path under the output or external link)."""
         if self.s.menu is not None:
             return list(self.s.menu)
-        items = [(self.words["home"], "index.html"), (self.words["archive"], "archive.html")]
+        items = [(self.words["home"], self.at("index.html")), (self.words["archive"], self.at("archive.html"))]
+        items += [(x.title, x.url) for x in self.sections.values()]
         for p in sorted(self.fixed, key=lambda p: (p.order, p.title, p.rel)):
-            if "/" not in p.rel and p.url != "index.html":
+            if "/" not in p.rel[len(self.base):] and p.url != self.at("index.html"):
                 items.append((p.title, p.url))
         return items
 
@@ -1157,6 +1378,8 @@ class _Builder:
         path = _inside(self.folder, rel)
         if path and os.path.isfile(path):
             self.copies[rel], self.social_image = path, rel
+        elif rel in self.static:
+            self.social_image = rel
         else:
             self.r.warnings.append(f"{os.path.basename(settings_path(self.folder) or 'サイト.toml')}: SNSの画像: there is no file '{rel}'")
 
@@ -1167,7 +1390,7 @@ class _Builder:
         return self.css_files[css]
 
     def _article_item(self, p: Page, url: str) -> dict:
-        return {"題名": _esc(p.title), "リンク": _esc(_href(url, p.url)), "日付": self._date(p.date),
+        return {"題名": _esc(p.title), "リンク": _esc(_href(url, p.url)), "日付": self._date(p.date) if p.date else "",
                 "説明": _esc(p.excerpt), "カテゴリー": self._cat_links(p, url), "タグ": self._tag_links(p, url),
                 "画像": _parts().featured(self, p, url)}
 
@@ -1175,10 +1398,10 @@ class _Builder:
         return _esc(d.strftime(self.s.date_format))
 
     def _cat_url(self, name: str) -> str:
-        return f"category/{self.cat_slugs.get(name) or _slug(name)}.html"
+        return f"{self.base}category/{self.cat_slugs.get(name) or _slug(name)}.html"
 
     def _tag_url(self, name: str) -> str:
-        return f"tag/{self.tag_slugs.get(name) or _slug(name)}.html"
+        return f"{self.base}tag/{self.tag_slugs.get(name) or _slug(name)}.html"
 
     def _cat_links(self, p: Page, url: str) -> str:
         return " ".join(f'<a href="{_esc(_href(url, self._cat_url(c)))}">{_esc(c)}</a>'
@@ -1191,6 +1414,16 @@ class _Builder:
     def has_mark(self, name: str) -> bool:
         """True if the template of the articles and fixed pages has the place for this part."""
         return "{" + name + "}" in self.design.get("page", "")
+
+    def design_words(self, tpl: str) -> str:
+        """The template with its fixed texts in the language of this builder. Only a whole text between
+        two tags is changed."""
+        code = self.s.language.strip()
+        words = {} if code.split("-")[0].lower() == "ja" else dict(_DESIGN_WORDS)
+        if self.base:
+            words.update(self.s.languages[code].words)
+        return re.sub(r">(\s*)([^<>]*[^<>\s])(?=\s*<)", lambda m: f">{m.group(1)}{_esc(words[m.group(2)])}" if m.group(2) in words
+                      else m.group(0), tpl) if words else tpl
 
     def design_render(self, url, kind, title, content, css, page, description, extra, bare=False):
         """Fills the template of the design folder for this kind of page, or None."""
@@ -1219,7 +1452,8 @@ class _Builder:
             "画像": _parts().featured(self, page, url), "目次": "", "前後の記事": "", "関連記事": "",
             "ルート": _esc(posixpath.relpath(".", posixpath.dirname(url) or ".") + "/"
                           if posixpath.dirname(url) else ""),
-            "本文のCSS": _esc(_href(url, self.css_for(css))), "フィードのリンク": _esc(_href(url, "feed.xml")),
+            "本文のCSS": _esc(_href(url, self.css_for(css))), "フィードのリンク": _esc(_href(url, self.at("feed.xml"))),
+            "言語の切り替え": self.language_links(url),
         }
         scalars.update(extra.get("scalars", {}))
         latest = self.articles[: max(self.s.front_count, 0)]
@@ -1231,9 +1465,12 @@ class _Builder:
             "記事": [self._article_item(p, url) for p in extra.get("posts", latest)],
             "カテゴリー一覧": [{"名前": _esc(c), "リンク": _esc(_href(url, self._cat_url(c))),
                             "件数": str(len(ps))} for c, ps in self.cats.items()],
+            "一覧ページ": [{"名前": _esc(x.title), "リンク": _esc(_href(url, x.url)), "説明": _esc(x.note),
+                        "件数": str(len(self.in_sections[x.path]))} for x in self.sections.values()],
+            "言語版": self.language_items(url),
         }
         unknown: set = set()
-        text = _root_relative_links(tpl, url)
+        text = _root_relative_links(self.design_words(tpl), url, self.base)
         text = _fill_template(text, scalars, groups, unknown)
         for n in sorted(unknown):
             self.unknown.add(f"{DESIGN_DIR}/{name}: {{{n}}}")
@@ -1269,18 +1506,20 @@ class _Builder:
         foot = f'<footer class="site-footer">{foot}</footer>\n' if foot else ""
         full_title = title if not self.s.title or title == self.s.title else f"{title} - {self.s.title}"
         feed = (f'<link rel="alternate" type="application/rss+xml" title="{_esc(self.site_title())}" '
-                f'href="{_esc(_href(url, "feed.xml"))}">\n')
+                f'href="{_esc(_href(url, self.at("feed.xml")))}">\n')
         desc = f'<meta name="description" content="{_esc(description)}">\n' if description else ""
         way = "" if bare else _parts().breadcrumbs(self, url, _parts().trail(self, url, title, page))
         way = way + "\n" if way else ""
+        languages = "" if bare else self.language_links(url)
+        languages = languages + "\n" if languages else ""
         return (
             f'<!DOCTYPE html>\n<html lang="{_esc(self.s.language)}">\n<head>\n<meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{_esc(full_title)}</title>\n{desc}"
             f'<link rel="stylesheet" href="{_esc(_href(url, self.css_for(css)))}">\n{feed}</head>\n<body>\n'
             f'<header class="site-header">\n'
-            f'<div class="site-title"><a href="{_esc(_href(url, "index.html"))}">{_esc(self.site_title())}</a></div>\n'
-            f'{head_text}<nav class="site-nav">{" ".join(nav)}</nav>\n</header>\n'
+            f'<div class="site-title"><a href="{_esc(_href(url, self.at("index.html")))}">{_esc(self.site_title())}</a></div>\n'
+            f'{head_text}<nav class="site-nav">{" ".join(nav)}</nav>\n{languages}</header>\n'
             f"<main>\n{way}{inner}</main>\n{foot}</body>\n</html>\n"
         )
 
@@ -1309,7 +1548,7 @@ class _Builder:
                 continue
             path = posixpath.normpath(link.split("#", 1)[0] or "index.html")
             path = re.sub(r"\.(md|adoc)$", ".html", path, flags=re.I)
-            if path not in self.files and path not in self.copies:
+            if path not in self.files and path not in self.copies and posixpath.join(path, "index.html") not in self.static:
                 src = os.path.join(self.folder, *path.split("/"))
                 if not path.startswith("..") and os.path.isfile(src) and not path.endswith(".html"):
                     self.copies[path] = src
@@ -1334,10 +1573,8 @@ class _Builder:
         out = ['<ul class="post-list">\n']
         for p in posts:
             href = _href(url, p.url)
-            cats = ""
-            out.append(
-                f'<li><div class="post-title"><a href="{_esc(href)}">{_esc(p.title)}</a></div>'
-                f'<div class="post-meta">{self._date(p.date)}{cats}</div>')
+            when = f'<div class="post-meta">{self._date(p.date)}</div>' if p.date else ""
+            out.append(f'<li><div class="post-title"><a href="{_esc(href)}">{_esc(p.title)}</a></div>{when}')
             if excerpts and p.excerpt:
                 out.append(f'<p class="post-excerpt">{_esc(p.excerpt)}</p>')
             out.append("</li>\n")
@@ -1369,10 +1606,14 @@ class _Builder:
             if target.startswith(".."):
                 self.r.broken_links.append((page.rel, raw))
                 return m.group(0)
+            if target in self.static or posixpath.join(target, "index.html") in self.static:
+                return m.group(0)
+            if target in self.top.made_urls and target not in self.built_urls:
+                return m.group(0)
             low = target.lower()
             if low.endswith((".md", ".adoc")) or low.endswith((".html", ".htm")):
                 # a link to the name a page had before goes to the page
-                other = self.page_urls.get(target) or self.page_urls.get(self.renamed.get(target, ""))
+                other = self.page_urls.get(target) or self.page_urls.get(self.renamed.get(target, "")) or self.built_urls.get(target)
                 if other is not None and not other.draft:
                     new = posixpath.relpath(other.url, base_dir or ".")
                     return f'{attr}={quote_ch}{_esc(quote(new, safe="/-_.~"))}{frag}{quote_ch}'
@@ -1384,11 +1625,11 @@ class _Builder:
             src = os.path.join(self.folder, *target.split("/"))
             if os.path.isfile(src):
                 (self.private_copies if page.members else self.copies)[target] = src
-            elif attr.lower() == "src" or "." in posixpath.basename(target):
+            elif attr.lower() != "href" or "." in posixpath.basename(target):
                 self.r.broken_links.append((page.rel, raw))
             return m.group(0)
 
-        return re.sub(r'\b(href|src)=(["\'])(.*?)\2', fix, body, flags=re.S | re.I)
+        return re.sub(r'\b(href|src|poster)=(["\'])(.*?)\2', fix, body, flags=re.S | re.I)
 
     def _comments(self, page: Page) -> str:
         """The approved comments of a page (コメント/<page>/), replies under the comment."""
@@ -1441,21 +1682,22 @@ class _Builder:
             return body
         from . import _forms, _mailcheck, _siteops
         personal = _siteops._personal(self.s)
-        if self.forms is None:
-            self.forms = _forms.list_forms(self.folder, self.r.warnings)
+        top = self.top
+        if top.forms is None:
+            top.forms = _forms.list_forms(self.folder, self.r.warnings)
             try:
-                self.mail_check = _mailcheck.load(self.folder)
-                if self.mail_check.on:
+                top.mail_check = _mailcheck.load(self.folder)
+                if top.mail_check.on:
                     self.r.warnings += [f"{_mailcheck.FILE}: {n}" for n in _mailcheck.notes(self.folder)]
             except _forms.SiteError as e:
                 self.r.warnings.append(str(e))
-                self.mail_check = _mailcheck.MailCheck()
+                top.mail_check = _mailcheck.MailCheck()
         action = self.form_target()
 
         def put(id, title):
             if not show:
                 return ""
-            f = _forms.find_form(self.forms, id, title)
+            f = _forms.find_form(top.forms, id, title)
             if f is None:
                 self.r.warnings.append(f"{page.rel}: フォーム「{title or id}」がありません。ページには何も出しません")
                 return ""
@@ -1472,7 +1714,7 @@ class _Builder:
                 self.r.warnings.append(f"{page.rel}: フォーム「{f.title}」が 2 つあります。1 つだけ出します")
                 return ""
             self.form_pages[f.id].append(page.url)
-            check = self.mail_check.words if _mailcheck.applies(self.mail_check, self.s, f) else ""
+            check = top.mail_check.words if _mailcheck.applies(top.mail_check, self.s, f) else ""
             return _forms.render(f, action, page.url, check=check)
         return _forms.fill_shortcodes(body, put)
 
@@ -1546,7 +1788,7 @@ class _Builder:
             base = self.login_address + "page/" if path in self.private else self.s.url
             frag = "#" + sp.fragment if sp.fragment else ""
             return f"{attr}={q}{_esc(base + quote(path, safe='/-_.~') + frag)}{q}"
-        html = re.sub(r'\b(href|src)=(["\'])(.*?)\2', fix, html, flags=re.S | re.I)
+        html = re.sub(r'\b(href|src|poster)=(["\'])(.*?)\2', fix, html, flags=re.S | re.I)
         base = f'<base href="{_esc(self.s.url + quote(url, safe="/-_.~"))}">'       # for what the design writes in other ways
         return re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + base, html, count=1)
 
@@ -1566,7 +1808,7 @@ class _Builder:
                 continue
             with open(src, "rb") as f:
                 self.private[rel] = f.read()
-        pages = [p for p in self.articles + sorted(self.fixed, key=lambda p: (p.order, p.title, p.rel)) if p.members]
+        pages = [p for b in self.builders for p in b.articles + sorted(b.fixed, key=lambda p: (p.order, p.title, p.rel)) if p.members]
         out = {"page/" + rel: self.private_links(rel, data).encode("utf-8") if isinstance(data, str) else data for rel, data in self.private.items()}
         out[_members.FRAME] = self.frame()
         out[_members.LIST] = json.dumps({
@@ -1578,45 +1820,58 @@ class _Builder:
         w = self.words
         user_urls = {p.url for p in self.pages if not p.draft}
         title = self.site_title()
+        top, archive = self.at("index.html"), self.at("archive.html")
         # the front page
-        if "index.html" in user_urls:
-            self.r.warnings.append("index.html comes from the page index; the front page is not made")
+        if top in user_urls:
+            self.r.warnings.append(f"{top} comes from the page index; the front page is not made")
         else:
             posts = self.articles[: max(self.s.front_count, 0)]
             inner = ""
             if self.s.description:
                 inner += f"<p>{_esc(self.s.description)}</p>\n"
-            inner += f'<h2>{_esc(w["latest"])}</h2>\n' + self.post_list("index.html", posts)
+            inner += f'<h2>{_esc(w["latest"])}</h2>\n' + self.post_list(top, posts)
             if len(self.articles) > len(posts):
-                inner += f'<p><a href="archive.html">{_esc(w["more"])}</a></p>\n'
-            self.files["index.html"] = self.wrap(
-                "index.html", title, inner, self.default_css, self.s.description, "top",
+                inner += f'<p><a href="{_esc(_href(top, archive))}">{_esc(w["more"])}</a></p>\n'
+            self.files[top] = self.wrap(
+                top, title, inner, self.default_css, self.s.description, "top",
                 extra={"posts": posts}).encode("utf-8")
         # the archive
-        if "archive.html" in user_urls:
-            self.r.warnings.append("archive.html comes from a page; the archive is not made")
+        if archive in user_urls:
+            self.r.warnings.append(f"{archive} comes from a page; the archive is not made")
         else:
             inner = f'<h1>{_esc(w["archive"])}</h1>\n'
             if self.cats:
                 inner += f'<h2>{_esc(w["categories"])}</h2>\n<ul>\n'
                 for c, posts in self.cats.items():
-                    inner += (f'<li><a href="{_esc(_href("archive.html", self._cat_url(c)))}">{_esc(c)}</a> '
+                    inner += (f'<li><a href="{_esc(_href(archive, self._cat_url(c)))}">{_esc(c)}</a> '
                               f'({_esc(w["articles"].format(len(posts)))})</li>\n')
                 inner += "</ul>\n"
             if self.tags:
                 inner += f'<h2>{_esc(w["tags"])}</h2>\n<ul>\n'
                 for c, posts in self.tags.items():
-                    inner += (f'<li><a href="{_esc(_href("archive.html", self._tag_url(c)))}">{_esc(c)}</a> '
+                    inner += (f'<li><a href="{_esc(_href(archive, self._tag_url(c)))}">{_esc(c)}</a> '
                               f'({_esc(w["articles"].format(len(posts)))})</li>\n')
                 inner += "</ul>\n"
             years: dict = {}
             for p in self.articles:
                 years.setdefault(p.date.year, []).append(p)
             for y in sorted(years, reverse=True):
-                inner += f'<h2 class="archive-year">{y}</h2>\n' + self.post_list("archive.html", years[y], False)
-            self.files["archive.html"] = self.wrap(
-                "archive.html", w["archive"], inner, self.default_css, kind="archive",
+                inner += f'<h2 class="archive-year">{y}</h2>\n' + self.post_list(archive, years[y], False)
+            self.files[archive] = self.wrap(
+                archive, w["archive"], inner, self.default_css, kind="archive",
                 extra={"posts": self.articles}).encode("utf-8")
+        # one page for each folder that has a list ([一覧.<folder>])
+        for x in self.sections.values():
+            posts = self.in_sections[x.path]
+            if x.url in user_urls:
+                self.r.warnings.append(f"{x.url} comes from a page; the list of the folder is not made")
+                continue
+            if not posts:
+                self.r.warnings.append(f"一覧.{x.path}: there is no page in the folder")
+            inner = f'<h1>{_esc(x.title)}</h1>\n' + (f"<p>{_esc(x.note)}</p>\n" if x.note else "") + self.post_list(x.url, posts)
+            self.files[x.url] = self.wrap(
+                x.url, x.title, inner, self.default_css, x.note, kind="category",
+                extra={"posts": posts, "scalars": {"カテゴリー": _esc(x.title)}}).encode("utf-8")
         # one page per category and per tag (a tag page uses the template of the category pages)
         for what, terms, url_of, words in (("category", self.cats, self._cat_url, w["category"]),
                                            ("tag", self.tags, self._tag_url, w["tag"])):
@@ -1637,7 +1892,8 @@ class _Builder:
             for names in alike.values():
                 if len(names) > 1:
                     self.r.warnings.append(f"these {what} names differ only in case or width: {', '.join(names)}")
-        self.r.categories, self.r.tags = list(self.cats), list(self.tags)
+        self.r.categories += [c for c in self.cats if c not in self.r.categories]
+        self.r.tags += [c for c in self.tags if c not in self.r.tags]
 
     def not_found(self):
         """404.html: what the web server shows for an address that has no page.
@@ -1645,18 +1901,19 @@ class _Builder:
         Cloudflare Pages answers such an address with the front page (as if it were there) when
         a site has no 404.html. The page is shown at any depth of the site, so its links start
         at the top of the site (`<base>`). A 404.html of the site itself is used as it is."""
-        if NOT_FOUND in self.files:
+        url = self.at(NOT_FOUND)          # Cloudflare Pages shows the nearest one above the address
+        if url in self.files:
             return
         w = self.words
         body = (f'<h1 class="title">{_esc(w["missing"])}</h1>\n<p>{_esc(w["missing_note"])}</p>\n'
                 f'<p><a href="index.html">{_esc(w["home"])}</a></p>\n')
-        html = self.wrap(NOT_FOUND, w["missing"], f'<article class="page">\n{body}</article>\n',
+        html = self.wrap(url, w["missing"], f'<article class="page">\n{body}</article>\n',
                          self.default_css, content=body)
-        top = urlsplit(self.s.url).path or "/"
+        top = (urlsplit(self.s.url).path or "/") + self.base
         head = f'\n<base href="{_esc(top)}">\n<meta name="robots" content="noindex">'
         html = re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + head, html, count=1)
-        self.files[NOT_FOUND] = html.encode("utf-8")
-        self.made_not_found = True
+        self.files[url] = html.encode("utf-8")
+        self.made_not_found.add(url)
 
     def redirects(self):
         """A page at the old address of every renamed page, that sends the reader on."""
@@ -1704,11 +1961,11 @@ class _Builder:
             frag = "#" + sp.fragment if sp.fragment else ""
             return f"{attr}={q}{_esc(self.s.url + quote(path, safe='/-_.~') + frag)}{q}"
 
-        return re.sub(r'\b(href|src)=(["\'])(.*?)\2', fix, body, flags=re.S | re.I).strip()
+        return re.sub(r'\b(href|src|poster)=(["\'])(.*?)\2', fix, body, flags=re.S | re.I).strip()
 
     def feed(self):
         base = self.s.url
-        if not base:
+        if not base and self is self.top:
             self.r.warnings.append("URL is not set in the settings: feed.xml has relative links")
 
         def absolute(path: str) -> str:
@@ -1725,11 +1982,11 @@ class _Builder:
                  'xmlns:content="http://purl.org/rss/1.0/modules/content/" '
                  'xmlns:dc="http://purl.org/dc/elements/1.1/">', "<channel>",
                  f"<title>{x(self.site_title())}</title>",
-                 f"<link>{x(base or './')}</link>",
+                 f"<link>{x(base + self.base if base else './')}</link>",
                  f"<description>{x(self.s.description or self.site_title())}</description>",
                  f"<language>{x(self.s.language)}</language>"]
         if base:
-            lines.append(f'<atom:link href="{x(absolute("feed.xml"))}" rel="self" type="application/rss+xml"/>')
+            lines.append(f'<atom:link href="{x(absolute(self.at("feed.xml")))}" rel="self" type="application/rss+xml"/>')
         if self.articles:
             lines.append(f"<lastBuildDate>{self.rfc822(self.articles[0].date)}</lastBuildDate>")
         for p in self.articles[: max(self.s.feed_count, 0)]:
@@ -1745,7 +2002,7 @@ class _Builder:
                 lines.append(f"<content:encoded>{cdata(self._feed_body(p))}</content:encoded>")
             lines.append("</item>")
         lines += ["</channel>", "</rss>", ""]
-        self.files["feed.xml"] = "\n".join(lines).encode("utf-8")
+        self.files[self.at("feed.xml")] = "\n".join(lines).encode("utf-8")
 
 
 def pictures_without_words(source: str, kind: str) -> list:
@@ -1911,6 +2168,23 @@ def _login_of(folder: str, s: Settings, pages: list, r: Report, show: str | None
     return None if no else c
 
 
+def _static_files(folder: str) -> dict:
+    """The files of 静的ファイル/: path under the output -> source path. A name with a dot at the start is
+    left out (keys and passwords are often kept in one), but not the folder `.well-known`, which the
+    owner of a site publishes on purpose."""
+    top = os.path.join(folder, STATIC_DIR)
+    found = {}
+    for root, dirs, files in os.walk(top):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") or (d == ".well-known" and root == top))
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            rel = os.path.relpath(path, top).replace(os.sep, "/")
+            # a link to a file outside the site must not be followed
+            if not name.startswith(".") and _inside(folder, f"{STATIC_DIR}/{rel}"):
+                found[rel] = path
+    return found
+
+
 def build(folder: str, out: str | None = None, now=None, _show: str | None = None,
           _design: str | None = None, _preview: bool = False) -> Report:
     """Builds the site in `folder` into `out` (default: the `出力` setting, `公開` under the
@@ -1953,6 +2227,7 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
 
     b = _Builder(folder, s, pages, r)
     b.renamed, b.never_public = _former_names(folder)
+    b.static = _static_files(folder)
     b.default_css, b.shop = default_css, shop
     if login:
         from . import _members
@@ -1967,11 +2242,15 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     b.take_social_image()
     for p in pages:
         _parts().take_picture(b, p)
+    b.add_languages()
+    of_page = {id(p): x for x in b.builders for p in x.articles + x.fixed}
     for p in pages:
-        b.build_page(p)
-    b.build_lists()
+        of_page.get(id(p), b).build_page(p)
+    for x in b.builders:
+        x.build_lists()
     shop.build(b)
-    b.feed()
+    for x in b.builders:
+        x.feed()
     for css, name in b.css_files.items():
         b.files[name] = (css + ("" if "page" in b.design else SITE_CSS)).encode("utf-8")
     for rel, src in design_files:
@@ -1986,14 +2265,22 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
         with open(src, "rb") as f:
             b.files[rel] = f.read()
         r.copied.append(rel)
-    b.check_menus()
+    for rel, src in sorted(b.static.items()):
+        if rel in b.files:
+            r.warnings.append(f"{STATIC_DIR}/{rel} replaces the file the build made at the same path")
+        with open(src, "rb") as f:
+            b.files[rel] = f.read()
+        r.copied.append(rel)
+    for x in b.builders:
+        x.check_menus()
     for rel, src in sorted(b.copies.items()):       # files only a menu names
         if rel not in b.files:
             with open(src, "rb") as f:
                 b.files[rel] = f.read()
             r.copied.append(rel)
     b.redirects()        # last: a file of the site at the old address wins
-    b.not_found()
+    for x in b.builders:
+        x.not_found()
     if not s.search_engines:
         noindex = b'<meta name="robots" content="noindex">\n'
         for rel, data in b.files.items():
@@ -2009,7 +2296,7 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     r.forms = b.form_pages
     _write(out_dir, b.files, r)
     # the page for a missing address is not one of the pages of the site
-    r.built = sorted(k for k in b.files if k.endswith(".html") and not (k == NOT_FOUND and b.made_not_found))
+    r.built = sorted(k for k in b.files if k.endswith(".html") and k not in b.made_not_found)
     return r
 
 
@@ -2063,7 +2350,7 @@ _OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_
         "set_writer", "set_article_meta", "preview", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
         "setup_personal", "save_cloudflare", "check_cloudflare", "is_personal", "scheduled_due", "publish_refusal", "only_drafts", "fixed_pages", "ask_role", "undo_refused", "Refused", "admin_instructions", "add_writer", "parse_remote", "article_path", "new_page", "host_fingerprint", "add_image", "image_path",
         "import_wxr", "ImportReport")
-_CONTENT_OPS = ("trash", "trash_list", "restore", "empty_trash", "rename_page", "list_terms", "rename_term",
+_CONTENT_OPS = ("add_translation", "translations", "trash", "trash_list", "restore", "empty_trash", "rename_page", "list_terms", "rename_term",
                 "diff", "restore_version", "list_images")
 _FORM_OPS = ("Form", "Mail", "list_forms", "get_form", "save_form", "copy_form", "delete_form", "add_form_page",
              "check_form")

@@ -43,6 +43,7 @@ main pre { background: var(--panel); padding: .8rem 1rem; overflow-x: auto; }
 .date { color: var(--muted); font-size: .9rem; margin: 0; }
 .date:empty, .cats:empty, .post-excerpt:empty, .lead:empty { display: none; }
 .cats:not(:empty)::before { content: "カテゴリー: "; color: var(--muted); }
+:root:not(:lang(ja)) .cats::before { content: none; }
 .cats a { margin-right: .6rem; }
 .lead { color: var(--muted); font-size: 1.05rem; margin: 0 0 1.5rem; }
 .list-title { border-bottom: 2px solid var(--text); padding-bottom: .4rem; }
@@ -64,6 +65,7 @@ aside h2 { font-family: var(--serif); font-size: 1.05rem; margin: 0 0 .5rem; pad
 .site-foot .inner { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .site-foot p { margin: 0; padding: .7rem 0; }
 .site-foot p:empty { display: none; }
+.languages { display: flex; gap: .25rem 1rem; font-size: .85rem; color: var(--muted); }
 .site-foot .foot-menu { flex-basis: 100%; }
 .foot-menu { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; padding: .5rem 0; }
 .foot-menu:empty { display: none; }

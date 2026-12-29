@@ -156,15 +156,27 @@ MESSAGES = {
     "{}: the date '{}' cannot be read, so the page is a fixed page": "{0}: 日付「{1}」が読めないので、固定ページにしました",
     "{}: order '{}' is not a number": "{0}: 順序「{1}」が数字ではありません",
     "{} comes from a page; the page of the shop is not made": "{0} は同じ名前のページから作ったので、ショップのページは作りません",
-    "index.html comes from the page index; the front page is not made":
-        "index.html は同じ名前のページから作ったので、トップページは作りません",
-    "archive.html comes from a page; the archive is not made": "archive.html は同じ名前のページから作ったので、投稿の一覧は作りません",
+    "{} comes from the page index; the front page is not made":
+        "{0} は同じ名前のページから作ったので、トップページは作りません",
+    "{} comes from a page; the archive is not made": "{0} は同じ名前のページから作ったので、投稿の一覧は作りません",
+    "{} comes from a page; the list of the folder is not made": "{0} は同じ名前のページから作ったので、フォルダーの一覧は作りません",
+    "一覧.{}: there is no page in the folder": "一覧.{0}: フォルダーに、公開するページがありません",
+    "一覧.{}: this folder cannot have a list": "一覧.{0}: このフォルダーの一覧は作れません",
+    "一覧.{}: 並べ方 '{}' is not known (use 日付 or 順番)": "一覧.{0}: 並べ方「{1}」は使えません。日付 か 順番 にしてください",
+    "言語.{}: there is no page in the folder {}/": "言語.{0}: フォルダー {1} に、公開するページがありません。この言語のページは作りません",
+    "言語.{}: '{}' is not a language code (en, zh-Hant ...)": "言語.{0}: 「{1}」は言語の記号ではありません。en、zh-Hant のように書きます",
+    "{}: 言語.{}: this is the language of the site itself": "{0}: 言語.{1}: サイトの「言語」と同じです。ほかの言語だけを書きます",
+    "言語.{}: 日付の書式 has a wrong value": "言語.{0}: 「日付の書式」の値が正しくありません",
+    "{}/ has no place for the links to the other languages ({})": "{0} に、ほかの言語へのリンクを出す印({1})がありません",
+    "the site has no language {} (サイト.toml: [言語.{}])": "サイトに、言語「{0}」の設定がありません。サイト.toml に [言語.{0}] を書いてください",
+    "this page is in that language already": "このページは、もうその言語です",
     "{} already exists; the {} {} has no page": "{0} がもうあるので、{1}「{2}」のページは作りません",
     "these {} names differ only in case or width: {}": "大文字と小文字、全角と半角だけが違う{0}があります: {1}",
     "{} is missing: the pages use the built-in layout": "{0} が無いので、決まったレイアウトで作りました",
     "{} replaces the file the build made at the same path": "{0} を、同じ場所に作ったファイルの代わりに使いました",
     "{}: SNSの画像: there is no file '{}'": "{0}: SNSの画像: ファイル「{1}」がありません",
     "{}: 使い方 '{}' is not known (use 個人 or チーム)": "{0}: 使い方「{1}」は使えません。個人 か チーム にしてください",
+    "{}: 言語.{}.メニュー.{}: the menu has no entry '{}'": "{0}: 言語.{1}.メニュー.{2}: メニューに「{3}」がありません",
     "{}: メニュー.{}: the menu has no entry '{}'": "{0}: メニュー.{1}: メニューに「{2}」がありません",
     "{}: {} must be a table": "{0}: 「{1}」は、[{1}] の表の形で書いてください",
     "{}: unknown key {}": "{0}: 「{1}」という設定はありません",
@@ -205,4 +217,5 @@ def ja(message) -> str:
         if m:
             parts = [ja(x) for x in m.groups()]
             return re.sub(r"\{(\d)\}", lambda n: parts[int(n.group(1))], japanese)
-    return text
+    m = re.fullmatch(r"(\S+\.(?:toml|md|adoc|html): )(.+)", text, re.S)      # the file, and what is wrong in it
+    return m.group(1) + ja(m.group(2)) if m else text

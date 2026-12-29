@@ -66,6 +66,7 @@ SCALARS = {
     "目次": "見出しへのリンクの一覧です(nav の要素)。目次を出さないページでは空です。この印が無いと、最初の見出しの前に入ります。",
     "前後の記事": "前の記事と次の記事へのリンクです(nav の要素)。記事でないページでは空です。",
     "関連記事": "関連記事の一覧です(section の要素)。「関連記事」のプラグインが有効なときだけ入ります。この印が無いと、本文の後に入ります。",
+    "言語の切り替え": "同じページのほかの言語の版へのリンクです(nav の要素)。サイト.toml に [言語.en] のような表が無いときは空です。",
     "フィードのリンク": "feed.xml へのリンクです。href に入れます。",
 }
 
@@ -88,6 +89,13 @@ GROUPS = {
     "カテゴリー一覧": ("カテゴリーの 1 つ分です。",
                   {"名前": "カテゴリーの名前です。", "リンク": "カテゴリーのページへのリンクです。",
                    "件数": "カテゴリーの記事の数です。"}),
+    "一覧ページ": ("フォルダーの一覧ページ(サイト.toml の [一覧.フォルダー])の 1 つ分です。",
+              {"名前": "一覧のタイトルです。", "リンク": "一覧ページへのリンクです。", "説明": "一覧の説明です。空のことがあります。",
+               "件数": "フォルダーのページの数です。"}),
+    "言語版": ("言語の 1 つ分です。今のページの言語も入ります。言語が 1 つのサイトでは、何も出ません。",
+            {"ラベル": "言語の名前です(English など)。", "リンク": "その言語の同じページへのリンクです。無いときは、その言語のトップです。",
+             "コード": "言語の記号です(en など)。lang と hreflang に使います。",
+             "現在": "今のページの言語では current という文字で、ほかの言語では空です。クラスに書きます。"}),
 }
 
 # What is in the marks that hold an element.
@@ -98,6 +106,7 @@ INSIDE = {
     "`{画像}`、`{記事.画像}`": '<img class="featured" src alt>',
     "`{カテゴリー}`、`{記事.カテゴリー}`": '<a href>…</a> <a href>…</a>',
     "`{タグ}`、`{記事.タグ}`": '<a class="tag" href>…</a> <a class="tag" href>…</a>',
+    "`{言語の切り替え}`": '<nav class="languages"><span lang aria-current="true">日本語</span> <a href lang hreflang>English</a></nav>',
     "`{目次}`": '<nav class="toc"><p class="toc-title">…</p><ul><li><a href>…</a></li></ul></nav>',
     "`{前後の記事}`": '<nav class="post-nav"><a class="prev" href>‹ 前の記事: …</a> <a class="next" href>次の記事: … ›</a></nav>',
     "`{関連記事}`": '<section class="related"><h2>…</h2><ul><li><a href>…</a> <span>…</span></li></ul></section>',
@@ -109,7 +118,7 @@ KINDS = {
             "トップ・記事一覧・カテゴリーのファイルが無いときは、このファイルがそれらにも使われます。"
             "ページの無いアドレスに出す 404.html も、このファイルで作ります。",
     "top": "トップページ(index.html)です。{題名} はサイトの題名です。",
-    "category": "カテゴリーごとのページと、タグごとのページです。{題名} は「カテゴリー: 名前」か「タグ: 名前」で、{カテゴリー} は名前だけです。",
+    "category": "カテゴリーごと、タグごとのページと、フォルダーの一覧ページです。{題名} は「カテゴリー: 名前」「タグ: 名前」か一覧のタイトルで、{カテゴリー} は名前だけです。",
     "archive": "記事の一覧(archive.html)です。{記事} には、すべての記事が新しい順に入ります。",
 }
 
@@ -759,7 +768,9 @@ def _site_targets(folder: str) -> set:
     """The pages of the site, as the paths they get in the output."""
     out = set()
     try:
-        found = _site._walk(folder, os.path.abspath(os.path.join(folder, _site.load_settings(folder).output)))
+        s = _site.load_settings(folder)
+        found = _site._walk(folder, os.path.abspath(os.path.join(folder, s.output)))
+        out |= {x.url for x in s.sections.values()} | set(_site._static_files(folder))
     except OSError:
         return out
     for rel in found:

@@ -75,6 +75,7 @@ T = {
     "search_posts": "投稿を検索", "search_pages": "固定ページを検索", "f_search": "タイトルの文字",
     "n_items": "{n}個の項目", "page_of": "{i} / {n}", "edit": "編集", "quick_edit": "クイック編集", "row_trash": "ゴミ箱へ移動",
     "duplicate": "複製", "p_duplicate": "複製しています…", "duplicated": "「{title}」を下書きで複製しました。",
+    "translate": "{language}版を追加", "open_translation": "{language}版を編集", "p_translate": "作っています…",
     "row_preview": "プレビュー", "update": "更新", "f_status": "ステータス", "none": "—",
     "no_posts": "投稿が見つかりませんでした。", "no_pages": "固定ページが見つかりませんでした。",
     "quick_md_only": "クイック編集は、Markdown のファイルだけで使えます。「編集」で開いてください。",
@@ -345,6 +346,13 @@ def list_views(articles: list, trashed: int) -> list:
 def list_months(articles: list) -> list:
     """The months that have an article, the newest first: ["2026-12", ...]."""
     return sorted({f"{a.date:%Y-%m}" for a in articles if a.date}, reverse=True)
+
+
+def language_name(code: str) -> str:
+    """How the actions of the list call a language."""
+    names = {"ja": "日本語", "en": "英語", "zh": "中国語", "ko": "韓国語", "fr": "フランス語", "de": "ドイツ語", "es": "スペイン語",
+             "pt": "ポルトガル語", "it": "イタリア語", "vi": "ベトナム語", "th": "タイ語", "id": "インドネシア語"}
+    return names.get(code.lower()) or names.get(code.split("-")[0].lower(), "") + f"({code})"
 
 
 def sort_articles(articles: list, key: str, descending: bool) -> list:
@@ -1041,6 +1049,8 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.steps_done: dict = {}
         self.msgs = {}
         self.articles: list = []
+        self.paths: list = []              # all pages of the site, and its other languages (`load_list`)
+        self.languages: dict = {}
         self.screen = ""                   # the screen of the menu that is open
         self.folded = False                # the menu shows its icons only
         self.menu_width = 0                # how much of the window the menu takes now
@@ -1792,6 +1802,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         try:
             found = shopapp.ours(self.folder, ops.list_articles(self.folder))
             self.articles = [a for a in found if (a.kind == "page") == self.pages]
+            self.paths, self.languages = [a.path for a in found], _site.load_settings(self.folder).languages
             # the trash is one folder: a page is an entry without a date
             self.trashed = [i for i in content.trash_list(self.folder) if (not i["date"]) == self.pages]
             self.fixed = ops.fixed_pages(self.folder, self.articles + [
@@ -1904,13 +1915,18 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         return ft.Checkbox(value=path in self.checked, on_change=changed)
 
     def row_with_actions(self, title, actions: list, box, rest: list, n: int):
-        """A row whose actions show while the pointer is on it."""
-        links = []
-        for label, fn, color in actions:
-            if links:
-                links.append(ft.Text("|", size=13, color=LINE))
-            links.append(self.link(label, fn, color))
-        line = ft.Container(opacity=0, content=ft.Row(links, spacing=5))
+        """A row whose actions show while the pointer is on it. Each language of the site adds one:
+        then they go to a second line when the column of the title is too narrow for them."""
+        room = self.room() - 18 - 40 - sum(w + 8 for w, _c in rest)
+        lines = []
+        for part in flow([text_width(label, 13) for label, _fn, _color in actions], room, 17) if self.languages else [range(len(actions))]:
+            links = []
+            for label, fn, color in (actions[i] for i in part):
+                if links:
+                    links.append(ft.Text("|", size=13, color=LINE))
+                links.append(self.link(label, fn, color))
+            lines.append(ft.Row(links, spacing=5))
+        line = ft.Container(opacity=0, content=ft.Column(lines, spacing=0))
 
         def hover(e):
             line.opacity = 1 if e.data in (True, "true") else 0
@@ -1936,6 +1952,9 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             (t("edit"), self.later(self.open_article, a.path), LINK),
             (t("quick_edit"), self.later(self.do_quick, a.path), LINK),
             (t("duplicate"), self.later(self.do_duplicate, a.path), LINK),
+            *[(t("open_translation" if there else "translate", language=language_name(code)),
+               self.later(self.open_article, there) if there else self.later(self.do_translate, a.path, code), LINK)
+              for code, there in (content.translations(self.folder, a.path, self.paths) if self.languages else {}).items()],
             (t("row_trash"), self.later(self.do_trash, a.path), TRASH_INK)]
         return self.row_with_actions(title, change + [
             (t("row_preview"), self.later(self.show_preview, a.path, False), LINK)],
@@ -2418,6 +2437,12 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             return
         self.show_list()
         self.say(t("duplicated", title=a.title))
+
+    async def do_translate(self, path: str, language: str):
+        """The page in another language: a draft that begins with the text of this one, open to write."""
+        ok, a = await self.work(t("p_translate"), content.add_translation, self.folder, path, language)
+        if ok:
+            await self.open_article(a.path)
 
     async def go_trash(self, _e=None):
         self.view = "trash"

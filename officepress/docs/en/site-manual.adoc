@@ -139,6 +139,7 @@ Click the title to open a post in the editor. With the pointer on a row, these l
 |編集 |Opens the post in the editor, as a click on the title does
 |クイック編集 |Changes the title, the categories, the tags, the date and the status (公開済み or 下書き) in the list, without the editor. 更新 writes them into the file; 下書きで保存 records them. It works for Markdown files only
 |複製 |Makes a copy of the post, a draft with the same title. Its date is today and its author is you. It uses the same picture files as the first post, and the comments are not copied. Fixed pages can be copied too
+|英語版を追加 |On a site with more than one language: makes the page in the other language, a draft that begins with the same text, and opens it. When the page is there already, the link is 英語版を編集 and opens it. See "A site in two or more languages"
 |ゴミ箱へ移動 |Moves the post to the trash
 |プレビュー |Shows the post as it will be published
 |===
@@ -293,6 +294,36 @@ You can also type the lines yourself:
 
 Keep both lines of a block. When one of them is missing, or when one is inside a list and the other outside, the line appears on the site as text. When アコーディオン, ステップ or FAQ has no heading, only the text is shown. The preview tells you about both.
 The line begins and ends with the full-width brackets 【 and 】. A block can hold another block, such as a balloon in an answer.
+
+=== Patterns: one piece in many pages
+
+A pattern is a piece of HTML that a designer makes once, such as a figure or a video with its caption. It does the work of a synced pattern in WordPress. The file is `パターン/<name>.html` in the site folder. A writer puts it into a post or a page with a line of its own:
+
+[source,markdown]
+----
+【パターン 通信の流れ】
+----
+
+The line shows `パターン/通信の流れ.html` at that place. When the file changes, every page that has the line changes with the next 公開. The line works in Markdown, AsciiDoc and HTML pages.
+In the file, write the links from the top of the site, such as `画像/2026/a.png` or `guide/index.html`. The CSS of the pattern goes into the `style.css` of the design.
+When there is no pattern with that name, the line appears on the site as text, and the preview tells you. The brackets are the full-width 【 and 】.
+
+=== Videos, diagrams and boxes in AsciiDoc
+
+These work in pages in AsciiDoc (`.adoc`):
+
+[cols="2,3"]
+|===
+|In the page |On the site
+
+|`video::a.mp4[]`, `audio::a.mp3[]` |The player of the browser. A video can have `poster`, `width`, `height`, `start`, `end` and `opts="autoplay,loop,muted,nocontrols"`
+|`video::<ID>[youtube]`, `video::<ID>[vimeo]` |The player of YouTube (`youtube-nocookie.com`) or Vimeo. The browser of the visitor connects to that service
+|`[.note]` before a paragraph |The paragraph has the class `note` for the CSS of the design
+|`[.note]` before `--`, `====`, `+****+`, a table or a code block |The block is inside `<div class="note">`
+|`[mermaid]` or `[source,mermaid]` before a code block |`<pre class="mermaid">` with the text. OfficePress does not draw the diagram: the design must have the script of Mermaid
+|===
+
+Inside `--` with a class you can write lists, tables and pictures. Inside `====` and `+****+` you can write text only.
 
 === Saving a draft
 
@@ -1208,6 +1239,77 @@ These keys are for the pages and the feed.
 |`返信の深さ` |How deep replies are indented (default 5)
 |===
 
+==== A page that lists a folder
+
+A table `[一覧.<folder>]` makes a page that lists the posts and the pages of a folder. Its address is `<folder>/index.html`.
+
+[source,toml]
+----
+[一覧.guide]
+タイトル = "解説"
+説明 = "扉の仕組みを順に説明します。"
+並べ方 = "順番"
+
+[一覧.blog]
+タイトル = "ブログ"
+----
+
+[cols="1,3"]
+|===
+|Key |Meaning
+
+|`タイトル` |The title of the list. The default is the name of the folder
+|`説明` |A text under the title
+|`並べ方` |`"日付"` (default) puts the newest first. `"順番"` goes by the number in `order` of the front matter (`:order:` in AsciiDoc), the smallest first
+|===
+
+The files in the folders under it are in the list too, unless such a folder has a list of its own. For a folder in a folder, write the path in quotes: `[一覧."guide/keys"]`.
+In a page of such a folder, the breadcrumbs go through the list, and the links to the articles before and after follow its order. The list uses the category page (`カテゴリー.html`) of the design. When there is no table `[メニュー]`, the lists are in the menu.
+When the folder has a page of its own for that address (`index.md`), that page is used and the list is not made. The posts of the folder are on the front page, in the archive and in the feed as before.
+
+==== A site in two or more languages
+
+A table `[言語.<code>]` adds a language. Its pages are in the folder with the name of the code. `言語` stays the language of the pages outside that folder.
+
+[source,toml]
+----
+[言語.en]
+タイトル = "Digital Door"
+説明 = "About doors and keys."
+日付の書式 = "%B %d, %Y"
+
+[言語.en.メニュー]
+"Home" = "en/index.html"
+"Guide" = "en/guide/index.html"
+
+[一覧."en/guide"]
+タイトル = "Guide"
+----
+
+[cols="1,3"]
+|===
+|Key |Meaning
+
+|`名前` |The name of the language in the links. The default is its own name, such as English
+|`タイトル`, `フッター`, `日付の書式` |In place of the ones of the site. Without them, those of the site are used
+|`説明`, `ヘッダー` |For the pages in this language. Without them, there is none
+|===
+
+Two pages belong together when they have the same path: `guide/key.md` and `en/guide/key.md`. The link 英語版を追加 in the list of posts makes the second one. Links to a picture or a file still lead to the same file, and links to a page lead to the page in that language when there is one. You write the translation yourself.
+
+Each language has a front page (`en/index.html`), an archive, categories, tags, a feed and a page "Page not found" of its own. The posts of one language are not in the lists of the other. The words of the pages, such as "Archive", are in Japanese for `ja` and in English for the other languages.
+Every page has links to the other languages. When a page is missing in a language, the link goes to the front page of that language. Search engines are told about the pages that belong together (`hreflang`); this needs `URL`.
+The menus of a language are `[言語.en.メニュー]`, `[言語.en.メニュー.<label of the parent>]` and `[言語.en.メニュー2]`. The screen メニュー edits only the menus of the language of the site, so write these by hand.
+The fixed texts of a design, such as the heading of a side column, are changed with `[言語.en.文言]`. A line has the text of the design and the text in this language. The texts of the three base designs are in English already for languages other than Japanese.
+
+[source,toml]
+----
+[言語.en.文言]
+"お電話はこちら" = "Call us"
+----
+
+In a design, the links are where `{言語の切り替え}` is. The three base designs have it. A design in `デザイン/` that was made before needs the mark; the build report says so when it is missing.
+
 ==== Menus
 
 The screen メニュー of the app writes these tables. It changes only the lines of the items that changed, and keeps the comments. You can also write them by hand.
@@ -1272,6 +1374,18 @@ When `URL` is written, the build makes these. There is nothing to set.
 
 For a site on Cloudflare the addresses are without `.html`, because Cloudflare Pages shows the pages at those addresses.
 With `検索エンジンに載せる` set to `false` there is no site map. A `robots.txt` or `sitemap.xml` of your own in `デザイン/` is used in place of the built one. The same goes for `canonical` and `og:` that you write in the HTML of `デザイン/`.
+
+=== Files that are published as they are
+
+Everything in the folder `静的ファイル/` goes to the top of the site without a change: `静的ファイル/js/a.js` becomes `js/a.js`. Use it for JavaScript, a page that another program makes, a PDF, or `_headers` and `_redirects` of Cloudflare Pages.
+A page can link to these files, and the build report does not call such a link broken. `静的ファイル/tool/index.html` can be linked as `tool/index.html` or `tool/`.
+
+* A file or folder whose name begins with a dot is left out, such as `.env`. Only the folder `.well-known` is published
+* A symbolic link to a file outside the site folder is left out
+* When the build makes a file with the same path, the one of `静的ファイル/` is used, and the build report says so
+* The HTML files here do not get the design, and they are not in the menu, the lists or `sitemap.xml`
+
+Anybody can read what is here after 公開. Do not put passwords or API keys in it.
 
 === The design folder
 
@@ -1376,6 +1490,7 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |The list |`officepress list <folder>`
 |固定ページを追加 |`officepress new-page <folder> <title>`
 |複製 |`officepress duplicate <folder> <path>`
+|英語版を追加 |`officepress translate <folder> <path> en`
 |Change a file name |`officepress rename <folder> <path> <new name>`
 |下書きで保存 |`officepress save <folder>`
 |プレビュー |`officepress preview <folder> --path <path>`

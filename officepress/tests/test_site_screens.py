@@ -768,6 +768,22 @@ async def drive_personal(page, folder):
     finally:
         inq.start_forms, inq.fetch_inquiries = kept
 
+    # another language: the link of a row makes the page, and opens it when it is there
+    write(os.path.join(folder, "案内.md"), "---\ntitle: ご案内\n---\n\n文\n")
+    await call(a.go("pages"))
+    check(t("translate", language="英語") not in words(a.body), "a site with one language")
+    write(os.path.join(folder, "サイト.toml"), read(os.path.join(folder, "サイト.toml")) + "\n[言語.en]\nタイトル = \"Hanako\"\n")
+    await call(a.go("pages"))
+    row = next(x for x in a.articles if x.path == "案内.md")
+    await click(a.post_row(row, 0), t("translate", language="英語"))
+    check(not a.error.value and a.article.path == "en/案内.md" and a.article.draft and os.path.isfile(os.path.join(folder, "en", "案内.md")), a.error.value)
+    await call(a.go("pages"))
+    by = {x.path: x for x in a.articles}
+    check(t("open_translation", language="英語") in words(a.post_row(by["案内.md"], 0))
+          and t("open_translation", language="日本語") in words(a.post_row(by["en/案内.md"], 0)), words(a.body))
+    await click(a.post_row(by["en/案内.md"], 0), t("open_translation", language="日本語"))
+    check(a.article.path == "案内.md", a.article.path)
+
 
 one = os.path.join(root, "一人")
 site.setup_personal(one, "一人のサイト", "山田 花子", "hanako-blog")

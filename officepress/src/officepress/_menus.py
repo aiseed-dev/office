@@ -138,8 +138,10 @@ def menu_choices(folder: str) -> dict:
     The pages are the top page, the list of the articles and the published fixed pages."""
     f = ops._site_folder(folder)
     arts = _published(f)
-    words = _site._words(_site.load_settings(f).language)
+    s = _site.load_settings(f)
+    words = _site._words(s.language)
     pages = [{"label": words["home"], "link": "index.html"}, {"label": words["archive"], "link": "archive.html"}]
+    pages += [{"label": x.title, "link": x.url} for x in s.sections.values()]
     for a in sorted((a for a in arts if a.kind == "page"), key=lambda a: (a.order, a.title, a.path)):
         if _html(a.path) != "index.html":
             pages.append({"label": a.title, "link": a.path})
@@ -151,6 +153,9 @@ def _mark_missing(folder: str, items: list):
     """Sets `missing` on the items that lead to a page the published site does not have."""
     arts = _published(folder)
     known = {"index.html", "archive.html", "feed.xml"} | {_html(a.path) for a in arts}
+    given = _site.load_settings(folder)
+    known |= {x.url for x in given.sections.values()} | set(_site._static_files(folder))
+    known |= {f"{code}/{name}" for code in given.languages for name in ("index.html", "archive.html")}
     known |= {f"category/{s}.html" for s in _slugs(arts, "categories").values()}
     known |= {f"tag/{s}.html" for s in _slugs(arts, "tags").values()}
     for x in items:
@@ -180,7 +185,8 @@ def read_menu(folder: str, which: int = FIRST) -> dict:
         items = [{"label": l, "link": h, "sub": False} for l, h in s.menu2]
     elif s.menu is None:
         default = True
-        items = [dict(x, sub=False) for x in menu_choices(f)["pages"] if "/" not in x["link"]]
+        lists = {x.url for x in s.sections.values() if x.path.split("/")[0] not in s.languages}
+        items = [dict(x, sub=False) for x in menu_choices(f)["pages"] if "/" not in x["link"] or x["link"] in lists]
     else:
         default = False
         for label, link in s.menu:

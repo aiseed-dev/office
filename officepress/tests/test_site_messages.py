@@ -115,6 +115,7 @@ check(ja("サイト.toml: line 3: the text is not closed") == "サイト.toml: 3
       ja("サイト.toml: line 3: the text is not closed"))
 check(ja("a.html already exists; the tag 花 has no page") == "a.html がもうあるので、タグ「花」のページは作りません", "tag")
 check(ja("these category names differ only in case or width: A, a").startswith("大文字と小文字、全角と半角だけが違うカテゴリーが"), "terms")
+check(ja("サイト.toml: 一覧.x: 並べ方 'a' is not known (use 日付 or 順番)").startswith("サイト.toml: 一覧.x: 並べ方「a」は使えません"), "the file in front")
 check(ja("page.html: there is no {本文}") == "page.html: {本文} がありません", ja("page.html: there is no {本文}"))
 check(ja("The server could not publish: the server returned 3") ==
       "サーバーで公開できませんでした: サーバーの処理が失敗しました(終了コード 3)", ja("The server could not publish: the server returned 3"))
