@@ -3,6 +3,7 @@
 //! 行頭・行末の禁則、欧文の語中で改行しない、段組み、頁割り。
 
 use crate::columns::{foot_mm, mark_lines};
+use crate::font::KanaPalt;
 use ttf_parser::Face;
 
 use super::doc::*;
@@ -24,8 +25,20 @@ pub struct Metrics<'a> {
     /// **run が名乗る書体ごとの顔**(名前 → 顔。2026-09-08)。run の字の幅は
     /// その書体で測る — 前は主の書体1本で測っていて、run の書体が違う所で
     /// 折れる位置が描く字と合わなかった。無い名前は主の顔で測る。
-    /// 4つめは半角の送りの差し替え(名前の印 [`crate::font::HALF_WIDTH_SUFFIX`] から)
-    others: Vec<(String, Face<'a>, f32, Option<f32>)>,
+    others: Vec<RunFace<'a>>,
+    /// The `palt` of the main face, when its kana take it ([`Metrics::set_kana_palt`])
+    palt: Option<KanaPalt>,
+}
+
+/// A face a run names
+struct RunFace<'a> {
+    name: String,
+    face: Face<'a>,
+    upem: f32,
+    /// 半角の送りの差し替え(名前の印 [`crate::font::HALF_WIDTH_SUFFIX`] から)
+    half_width: Option<f32>,
+    /// The `palt` of the face, when the name has [`crate::font::PALT_MARK`]
+    palt: Option<KanaPalt>,
 }
 
 pub(super) const PT_TO_MM: f32 = 25.4 / 72.0;
@@ -34,7 +47,7 @@ impl<'a> Metrics<'a> {
     pub fn new(font_data: &'a [u8]) -> Result<Metrics<'a>, String> {
         let face = Face::parse(font_data, 0).map_err(|e| e.to_string())?;
         let upem = face.units_per_em() as f32;
-        Ok(Metrics { face, upem, half_width: None, others: Vec::new() })
+        Ok(Metrics { face, upem, half_width: None, others: Vec::new(), palt: None })
     }
 
     /// **主の書体の半角の送りを差し替える**(em)。字送りの合う書体が無い機械で、
@@ -50,36 +63,51 @@ impl<'a> Metrics<'a> {
             if let Ok(face) = Face::parse(data, 0) {
                 let upem = face.units_per_em() as f32;
                 let (_, half_width) = crate::font::split_half_width(name);
-                m.others.push((name.clone(), face, upem, half_width));
+                let palt = crate::font::has_palt_mark(name).then(|| KanaPalt::of(&face)).flatten();
+                m.others.push(RunFace { name: name.clone(), face, upem, half_width, palt });
             }
         }
         Ok(m)
     }
 
+    /// Takes the `palt` widths of kana for the main face ([`crate::font::kana_palt_wanted`])
+    pub fn set_kana_palt(&mut self, wanted: bool) {
+        self.palt = wanted.then(|| KanaPalt::of(&self.face)).flatten();
+    }
+
+    /// The same for the faces listed under the names the document wrote, which carry no mark
+    /// (the faces of headers, footers and text boxes)
+    pub fn set_kana_palt_by_name(&mut self) {
+        for f in &mut self.others {
+            if crate::font::kana_palt_wanted(&f.name) {
+                f.palt = KanaPalt::of(&f.face);
+            }
+        }
+    }
+
+    fn named(&self, font: Option<&str>) -> Option<&RunFace<'a>> {
+        font.and_then(|n| self.others.iter().find(|f| f.name == n))
+    }
+
     /// 1文字の送り幅(mm)。フォントに無い文字は全角の半分で仮置きする。
     pub fn advance_mm(&self, ch: char, size_pt: f32) -> f32 {
-        Self::adv(&self.face, self.upem, ch, size_pt, self.half_width)
+        Self::adv(&self.face, self.upem, ch, size_pt, self.half_width, self.palt.as_ref())
     }
 
     /// Whether the face the run names (or the main face) has a glyph for `ch`
     pub fn covers(&self, font: Option<&str>, ch: char) -> bool {
-        let face = font
-            .and_then(|n| self.others.iter().find(|(x, ..)| x == n))
-            .map(|(_, f, ..)| f)
-            .unwrap_or(&self.face);
+        let face = self.named(font).map(|f| &f.face).unwrap_or(&self.face);
         face.glyph_index(ch).is_some()
     }
 
     /// The advance in the face of that name; the main face when there is no name, or no such
     /// face. A letter the named face lacks is drawn in the main face, so it is measured there
     pub fn advance_for(&self, font: Option<&str>, ch: char, size_pt: f32) -> f32 {
-        if let Some(name) = font {
-            if let Some((_, face, upem, half_width)) = self.others.iter().find(|(n, ..)| n == name) {
-                if face.glyph_index(ch).is_none() && self.face.glyph_index(ch).is_some() {
-                    return self.advance_mm(ch, size_pt);
-                }
-                return Self::adv(face, *upem, ch, size_pt, *half_width);
+        if let Some(f) = self.named(font) {
+            if f.face.glyph_index(ch).is_none() && self.face.glyph_index(ch).is_some() {
+                return self.advance_mm(ch, size_pt);
             }
+            return Self::adv(&f.face, f.upem, ch, size_pt, f.half_width, f.palt.as_ref());
         }
         self.advance_mm(ch, size_pt)
     }
@@ -89,8 +117,8 @@ impl<'a> Metrics<'a> {
     /// replaced ([`crate::font::half_width_em`]) is not kerned: its letters are
     /// set on a fixed pitch
     pub fn kern_for(&self, font: Option<&str>, a: char, b: char, size_pt: f32) -> f32 {
-        let (face, half_width) = match font.and_then(|n| self.others.iter().find(|(x, ..)| x == n)) {
-            Some((_, face, _, half_width)) => (face, *half_width),
+        let (face, half_width) = match self.named(font) {
+            Some(f) => (&f.face, f.half_width),
             None => (&self.face, self.half_width),
         };
         if half_width.is_some() {
@@ -99,7 +127,7 @@ impl<'a> Metrics<'a> {
         crate::font::kern_em(face, a, b) * size_pt * PT_TO_MM
     }
 
-    fn adv(face: &Face<'_>, upem: f32, ch: char, size_pt: f32, half_width: Option<f32>) -> f32 {
+    fn adv(face: &Face<'_>, upem: f32, ch: char, size_pt: f32, half_width: Option<f32>, palt: Option<&KanaPalt>) -> f32 {
         // 半角の送りの差し替え(ＭＳ 明朝の 0.5em。[`crate::font::half_width_em`])
         if let Some(em) = half_width {
             if (' '..='~').contains(&ch) {
@@ -109,7 +137,7 @@ impl<'a> Metrics<'a> {
         let adv = face
             .glyph_index(ch)
             .and_then(|g| face.glyph_hor_advance(g))
-            .map(|a| a as f32 / upem)
+            .map(|a| (i32::from(a) + palt.map_or(0, |p| p.adjustment(ch).1)) as f32 / upem)
             .unwrap_or(0.5);
         adv * size_pt * PT_TO_MM
     }

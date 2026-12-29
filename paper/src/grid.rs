@@ -410,7 +410,9 @@ pub fn install_cell_measure() {
     static FACES: OnceLock<Mutex<Faces>> = OnceLock::new();
     static WIDTHS: OnceLock<Mutex<HashMap<(String, char), Option<f32>>>> = OnceLock::new();
     fn em(font: &str, c: char) -> Option<f32> {
-        let key = (font.to_string(), c);
+        // The kana of an absent proportional font take `palt`, so they have their own entry
+        let palt = typeset::font::is_kana(c) && typeset::font::kana_palt_wanted(font);
+        let key = (if palt { typeset::font::mark_kana_palt(font).into_owned() } else { font.to_string() }, c);
         let widths = WIDTHS.get_or_init(Default::default);
         if let Some(v) = widths.lock().ok()?.get(&key) {
             return *v;
@@ -430,7 +432,8 @@ pub fn install_cell_measure() {
             let face = ttf_parser::Face::parse(&d, 0).ok()?;
             let upem = face.units_per_em() as f32;
             let a = face.glyph_hor_advance(face.glyph_index(c)?)?;
-            (upem > 0.0).then_some(a as f32 / upem)
+            let change = palt.then(|| typeset::font::KanaPalt::from_data(&d, 0)).flatten().map_or(0, |p| p.adjustment(c).1);
+            (upem > 0.0).then_some((i32::from(a) + change) as f32 / upem)
         });
         widths.lock().ok()?.insert(key, v);
         v
@@ -1001,6 +1004,10 @@ struct Advances {
     /// The bold, the italic and the bold italic face of each face, as places in the list
     /// (`typeset::font::weight_name`). A face the book does not have is `None`
     weights: Vec<[Option<u8>; 3]>,
+    /// Whether the kana of each face take `palt` ([`typeset::font::kana_palt_wanted`])
+    palt: Vec<bool>,
+    /// Whether this book may take `palt` widths at all: not an ods
+    palt_allowed: bool,
 }
 
 impl Advances {
@@ -1065,7 +1072,37 @@ impl Advances {
             the_name.iter().position(|x| *x == n).and_then(|k| u8::try_from(k).ok())
         };
         let weights = the_name.iter().map(|n| [place(n, true, false), place(n, false, true), place(n, true, true)]).collect();
-        Advances { tables, line_ems, descent, weights }
+        Advances { tables, line_ems, descent, weights, palt: vec![false; data.len()], palt_allowed: false }
+    }
+
+    /// **Kana of an absent proportional font take the `palt` widths** of the face that stands
+    /// for it. `names` are the names of the faces, in the order of `data`; a face without a
+    /// family name (the first one) stands for the book's default font
+    fn take_kana_palt(&mut self, data: &[Vec<u8>], names: &[String], default_font: &str, letters: &std::collections::BTreeSet<char>) {
+        self.palt_allowed = true;
+        for (k, (d, name)) in data.iter().zip(names).enumerate() {
+            let family = typeset::font::plain_name(name);
+            let family = if family.is_empty() { default_font } else { family };
+            if family.is_empty() || !typeset::font::kana_palt_wanted(family) {
+                continue;
+            }
+            let Ok(face) = ttf_parser::Face::parse(d, 0) else { continue };
+            let Some(palt) = typeset::font::KanaPalt::from_data(d, 0) else { continue };
+            let em = f32::from(face.units_per_em());
+            for &c in letters.iter().filter(|c| typeset::font::is_kana(**c)) {
+                if let Some(a) = face.glyph_index(c).and_then(|g| face.glyph_hor_advance(g)) {
+                    self.tables[k].insert(c, (i32::from(a) + palt.adjustment(c).1) as f32 / em);
+                }
+            }
+            self.palt[k] = true;
+        }
+    }
+
+    /// Marks the pieces drawn in a face whose kana take `palt`
+    fn mark_kana_palt(&self, leaves: &mut [pdfw::Leaf]) {
+        for p in leaves.iter_mut().flat_map(|l| l.pieces.iter_mut()) {
+            p.kana_palt = self.palt.get(usize::from(p.font)).copied().unwrap_or(false);
+        }
     }
 
     /// **その書体の下がり(mm)。** 読めない書体は [`DESCENT_EM_DEFAULT`]
@@ -1211,7 +1248,8 @@ pub(crate) fn doc_shapes(leaf: &mut pdfw::Leaf, shapes: &[typeset::DocShape], h_
         look.dy_px = 0.0;
         look.width_px = sp.w_mm * 96.0 / 25.4;
         look.height_px = sp.h_mm * 96.0 / 25.4;
-        draw_shape(&mut l1, &look, sp.x_mm, h_mm - sp.y_mm, 1.0, fonts);
+        // (the names of a document's shapes are resolved and carry the `palt` mark already)
+        draw_shape(&mut l1, &look, sp.x_mm, h_mm - sp.y_mm, 1.0, (fonts, false));
     }
 }
 
@@ -1220,7 +1258,7 @@ pub fn shapes_leaf(shapes: &[(book::SheetShape, f32, f32)], paper: Paper) -> pdf
     {
         let mut l1 = board.ink(0);
         for (sp, x_mm, y_mm) in shapes {
-            draw_shape(&mut l1, sp, *x_mm, *y_mm, 1.0, &[]);
+            draw_shape(&mut l1, sp, *x_mm, *y_mm, 1.0, (&[], false));
         }
     }
     board.leaves.remove(0)
@@ -1228,8 +1266,10 @@ pub fn shapes_leaf(shapes: &[(book::SheetShape, f32, f32)], paper: Paper) -> pdf
 
 /// The text of one shape alone, as the paper draws it (turned with the shape, or running down),
 /// on a square page with the middle of the shape in its middle: the page and its side in mm.
-/// `fonts` are the names of the faces the page is drawn with
-pub fn shape_text_leaf(sp: &book::SheetShape, fonts: &[String]) -> (pdfw::Leaf, f32) {
+/// `fonts` are the names of the faces the page is drawn with. `palt_default` is the book's
+/// default font (empty: none) when the kana of absent proportional fonts may take `palt`, and
+/// `None` for an ods
+pub fn shape_text_leaf(sp: &book::SheetShape, fonts: &[String], palt_default: Option<&str>) -> (pdfw::Leaf, f32) {
     let mm = 25.4 / 96.0;
     let (w, h) = (sp.width_px * mm, sp.height_px * mm);
     let side = (w * w + h * h).sqrt() + 2.0;
@@ -1237,8 +1277,15 @@ pub fn shape_text_leaf(sp: &book::SheetShape, fonts: &[String]) -> (pdfw::Leaf, 
     {
         let mut l1 = board.ink(0);
         let (x, y_top) = ((side - w) / 2.0, (side + h) / 2.0);
-        shape_letters(&mut l1, sp, (x, y_top), (w, h), 1.0, fonts);
+        shape_letters(&mut l1, sp, (x, y_top), (w, h), 1.0, (fonts, palt_default.is_some()));
         turn_pieces(&mut l1, 0, (side / 2.0, side / 2.0), sp.rot);
+    }
+    if let Some(default) = palt_default {
+        for p in board.leaves.iter_mut().flat_map(|l| l.pieces.iter_mut()) {
+            let name = fonts.get(usize::from(p.font)).map_or("", |n| typeset::font::plain_name(n));
+            let name = if name.is_empty() { default } else { name };
+            p.kana_palt = !name.is_empty() && typeset::font::kana_palt_wanted(name);
+        }
     }
     (board.leaves.remove(0), side)
 }
@@ -1307,10 +1354,15 @@ fn sheet_leaves_in(
     }
     let mut board = Board::new(paper);
     board.fonts = fonts.to_vec();
-    board.advances = Advances::new(data, fonts, &letters_shown(grid));
+    let letters = letters_shown(grid);
+    board.advances = Advances::new(data, fonts, &letters);
+    if !setup.as_libreoffice {
+        board.advances.take_kana_palt(data, fonts, &setup.default_font, &letters);
+    }
     let (pages, _clipped, margins) = draw_sheet(&mut board, grid, paper, setup, true);
     let total = pages.len();
     draw_header_footer(&mut board, grid, paper, pages, margins, 0, total, setup.default_pt);
+    board.advances.mark_kana_palt(&mut board.leaves);
     Ok(board.leaves)
 }
 
@@ -1844,6 +1896,9 @@ fn book_board(
     let data0: Vec<Vec<u8>> = fonts.iter().map(|(_, d)| d.clone()).collect();
     let face_names: Vec<String> = fonts.iter().map(|(n, _)| n.clone()).collect();
     board.advances = Advances::new(&data0, &face_names, &letter);
+    if !first.2.as_libreoffice {
+        board.advances.take_kana_palt(&data0, &face_names, &first.2.default_font, &letter);
+    }
     // 版組を先に全部済ませる — **総頁が決まってからでないと &N が書けない**
     let mut laid: Vec<(usize, std::ops::Range<usize>, Margins)> = Vec::new();
     let mut carry = true;
@@ -1884,6 +1939,7 @@ fn book_board(
         draw_header_footer(&mut board, grid, *paper, pages, margins, offset, total, setup.default_pt);
         offset += n;
     }
+    board.advances.mark_kana_palt(&mut board.leaves);
     Ok((board, clipped))
 }
 
@@ -2029,6 +2085,18 @@ pub fn face_advance(base: Option<&str>) -> impl Fn(&book::RunLook, char) -> f32 
 /// (`typeset::font::weight_name`); otherwise it draws the regular face (made bold by a stroke,
 /// slanted by a shear), and the widths are those of the regular face
 pub fn face_advance_in<'a>(base: Option<&'a str>, fonts: Option<&'a [String]>) -> impl Fn(&book::RunLook, char) -> f32 + 'a {
+    face_advance_palt(base, fonts, false)
+}
+
+/// [`face_advance`] for the screen of a book that is not an ods: the kana of an absent
+/// proportional font take `palt`, as on paper
+pub fn face_advance_with_palt(base: Option<&str>) -> impl Fn(&book::RunLook, char) -> f32 + '_ {
+    face_advance_palt(base, None, true)
+}
+
+/// [`face_advance_in`]; with `by_name` a name of an absent proportional font measures its kana
+/// with `palt` (a resolved name carries [`typeset::font::PALT_MARK`] already)
+fn face_advance_palt<'a>(base: Option<&'a str>, fonts: Option<&'a [String]>, by_name: bool) -> impl Fn(&book::RunLook, char) -> f32 + 'a {
     move |l: &book::RunLook, c: char| {
         if c == book::LINE_BREAK {
             return 0.0;
@@ -2039,7 +2107,8 @@ pub fn face_advance_in<'a>(base: Option<&'a str>, fonts: Option<&'a [String]>) -
             (Some(_), None) if l.bold || l.italic => (false, false),
             _ => (l.bold, l.italic),
         };
-        let em = typeset::font::letter_advance_em(name, b, i, c)
+        let marked = name.filter(|_| by_name && typeset::font::is_kana(c)).map(typeset::font::mark_kana_palt);
+        let em = typeset::font::letter_advance_em(marked.as_deref().or(name), b, i, c)
             .unwrap_or(if c.is_ascii() { 0.55 } else { 1.0 });
         em * l.drawn().0 * 25.4 / 72.0
     }

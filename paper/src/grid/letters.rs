@@ -13,7 +13,7 @@ pub(super) fn turn_pieces(ink: &mut Ink, from: usize, (cx, cy): (f32, f32), rot:
 }
 
 /// The text of a shape whose box, not turned, has its top left corner at (x, y_top)
-pub(super) fn shape_letters(ink: &mut Ink, sp: &book::SheetShape, (x, y_top): (f32, f32), (w, h): (f32, f32), scale: f32, fonts: &[String]) {
+pub(super) fn shape_letters(ink: &mut Ink, sp: &book::SheetShape, (x, y_top): (f32, f32), (w, h): (f32, f32), scale: f32, (fonts, kana_palt): (&[String], bool)) {
     let Some(text) = &sp.text else { return };
     let font = sp.text_fmt.font.as_deref();
     let set = Letters {
@@ -21,6 +21,7 @@ pub(super) fn shape_letters(ink: &mut Ink, sp: &book::SheetShape, (x, y_top): (f
         text,
         scale,
         fonts,
+        kana_palt,
         // The face of the shape's text in the list, and the one for the letters it lacks
         own: font.and_then(|n| fonts.iter().position(|x| x == n)).map_or(0, |k| k as u8),
         other: fonts.iter().position(|x| x.chars().eq([SHAPE_FACE])).map_or(0, |k| k as u8),
@@ -40,7 +41,7 @@ pub(super) fn shape_letters(ink: &mut Ink, sp: &book::SheetShape, (x, y_top): (f
         flat.kind = "rect".into();
         let (cx, cy) = (x + w / 2.0, y_top - h / 2.0);
         let from = ink.leaf.pieces.len();
-        shape_letters(ink, &flat, (cx - h / 2.0, cy + w / 2.0), (h, w), scale, fonts);
+        shape_letters(ink, &flat, (cx - h / 2.0, cy + w / 2.0), (h, w), scale, (fonts, kana_palt));
         turn_pieces(ink, from, (cx, cy), 90.0);
     } else {
         set.lines(ink, (x, y_top), (w, h));
@@ -53,6 +54,8 @@ struct Letters<'a> {
     text: &'a str,
     scale: f32,
     fonts: &'a [String],
+    /// Whether the names may take `palt` widths (not an ods)
+    kana_palt: bool,
     own: u8,
     other: u8,
     /// The colour of the text (black when the shape states none)
@@ -65,7 +68,7 @@ impl Letters<'_> {
     fn lines(&self, ink: &mut Ink, (x, y_top): (f32, f32), (w, h): (f32, f32)) {
         let scale = self.scale;
         let font = self.sp.text_fmt.font.as_deref();
-        let adv = face_advance_in(font, Some(self.fonts));
+        let adv = face_advance_palt(font, Some(self.fonts), self.kana_palt);
         let lay = shape_text_layout_with(self.sp, self.text, w, h, scale, &adv);
         for (g, sg) in lay.lines.iter().flat_map(|g| g.segs.iter().map(move |sg| (g, sg))) {
             if sg.text.trim_end_matches(' ').is_empty() && !sg.look.underline {

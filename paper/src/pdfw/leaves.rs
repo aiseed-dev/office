@@ -171,6 +171,7 @@ impl<'a> Pages<'a> {
                 tc_pt: c.fmt.spacing_pt,
                 tz: c.fmt.w_pct,
                 clip: None,
+                kana_palt: false,
             });
         }
     }
@@ -609,6 +610,7 @@ impl<'a> Pages<'a> {
                     tc_pt: c.fmt.spacing_pt,
                     tz: c.fmt.w_pct,
                     clip: None,
+                    kana_palt: false,
                 });
             }
         }
@@ -672,6 +674,7 @@ fn line_onto(p: &mut Leaf, line: &typeset::Line, (mx, y): (f32, f32), letters: &
                     tc_pt: 0.0,
                     tz: 0.0,
                     clip: None,
+                    kana_palt: false,
                 });
             }
             continue;
@@ -734,6 +737,7 @@ fn line_onto(p: &mut Leaf, line: &typeset::Line, (mx, y): (f32, f32), letters: &
                     tc_pt: c.fmt.spacing_pt,
                 tz: c.fmt.w_pct,
                 clip: None,
+                kana_palt: false,
                 });
             }
         }

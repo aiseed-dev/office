@@ -581,6 +581,8 @@ impl Writer {
         let src = self.page_src.as_ref();
         let text = self.shape_ed.text().to_string();
         let memo = std::cell::RefCell::new(std::collections::HashMap::<(Option<String>, bool, bool), usize>::new());
+        let names: Vec<&str> = src.map_or_else(Vec::new, |s| s.font_names());
+        let main_palt = self.screen_palt(None);
         Box::new(move |l: &book::RunLook, c: char| {
             if c == book::LINE_BREAK {
                 return 0.0;
@@ -589,7 +591,8 @@ impl Writer {
                 .borrow_mut()
                 .entry((l.font.clone(), l.bold, l.italic))
                 .or_insert_with(|| src.map_or(0, |s| s.shape_face(l.font.as_deref(), l.bold, l.italic, &text)));
-            let em = faces.and_then(|f| f.advance_em(face, c)).unwrap_or(if c.is_ascii() { 0.55 } else { 1.0 });
+            let palt = names.get(face).is_some_and(|n| typeset::font::has_palt_mark(n)) || (face == 0 && main_palt);
+            let em = faces.and_then(|f| f.advance_em(face, c, palt)).unwrap_or(if c.is_ascii() { 0.55 } else { 1.0 });
             em * l.drawn().0 * 25.4 / 72.0
         })
     }

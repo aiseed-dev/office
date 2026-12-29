@@ -3921,8 +3921,8 @@ impl PageSource {
         let name = font.map(str::to_string).or_else(|| shape_default_face(&self.doc, text));
         let Some(n) = name else { return 0 };
         let balance = self.doc.balance_sbcs;
-        let resolved = face_pick(&n, bold, italic, balance).map(|(_, r, _)| r).unwrap_or(n);
-        self.font_names().iter().position(|x| *x == resolved).unwrap_or(0)
+        let resolved = face_pick(&n, bold, italic, balance, takes_kana_palt(&self.doc)).map(|(_, r, _)| r).unwrap_or(n);
+        usize::from(face_number(&self.font_names(), Some(&resolved), main_kana_palt(&self.doc)))
     }
 
     /// The faces' bytes in the same order, to draw the pages
@@ -4027,7 +4027,7 @@ fn leaves_of(
         if any {
             let run_fonts = hf_measure_fonts(d);
             let base_pt = d.style_pt(None).unwrap_or(d.base_pt());
-            let m = typeset::Metrics::with_fonts(font, &run_fonts)?;
+            let m = part_metrics(d, font, &run_fonts)?;
             let mut k = 0;
             // (the drawings in a box come after the others, and can be boxes themselves)
             while k < shapes.len() {
@@ -4075,7 +4075,9 @@ fn leaves_of(
         cache
             .borrow_mut()
             .entry((n.to_string(), bold, italic))
-            .or_insert_with(|| face_pick(n, bold, italic, balance).map(|(_, r, _)| r).unwrap_or_else(|| n.to_string()))
+            .or_insert_with(|| {
+                face_pick(n, bold, italic, balance, takes_kana_palt(d)).map(|(_, r, _)| r).unwrap_or_else(|| n.to_string())
+            })
             .clone()
     };
     for sh in &mut shapes {
@@ -4122,9 +4124,8 @@ fn leaves_of(
     };
     let paper = Paper::from_page(&page);
     // The same numbering as font_index_of: the face's place in the list
-    let font_of = |name: Option<&str>| -> u8 {
-        name.and_then(|n| names.iter().position(|x| *x == n)).map(|i| i.min(255) as u8).unwrap_or(0)
-    };
+    let main_palt = main_kana_palt(d);
+    let font_of = |name: Option<&str>| face_number(names, name, main_palt);
     let wm = watermark::vml_of(d);
     let (mut leaves, _lost) = pdfw::sheet_leaves_wm_pn(sheet, paper, &dress, hf, &font_of, wm.as_ref(), Some(page), Some(pn));
     lap.mark("sheet_leaves");
@@ -4144,6 +4145,7 @@ fn leaves_of(
         pdfw::lines_onto(leaf, &lines, pg.left_mm, pg.h_mm, &font_of, z);
     }
     footnotes_onto(&mut leaves, sheet, pn, paper, only, &font_of, &named);
+    mark_kana_palt_pieces(&mut leaves, names, main_palt);
     Ok(leaves)
 }
 
@@ -4519,7 +4521,7 @@ fn hf_measure_fonts_made(wanted: Vec<(String, bool, bool)>, balance_sbcs: bool) 
         if out.iter().any(|(n, _)| *n == name) {
             continue;
         }
-        let Some((n_strokes, resolved, _)) = face_pick(&name, bold, italic, balance_sbcs) else { continue };
+        let Some((n_strokes, resolved, _)) = face_pick(&name, bold, italic, balance_sbcs, false) else { continue };
         // A face measured at a fixed half-width pitch keeps the document's own face
         // for measuring, as before
         if typeset::font::split_half_width(&resolved).1.is_some() {
@@ -4596,7 +4598,7 @@ fn doc_hf_with<'a, T>(
         let (head, foot) = hf_of_part(doc, sect, part);
         // (Parsing a face reads its table directory only, so this is made for
         // each page rather than held beside the faces it borrows)
-        let m = typeset::Metrics::with_fonts(font, &run_fonts).expect("the main face was parsed above");
+        let m = part_metrics(doc, font, &run_fonts).expect("the main face was parsed above");
         f(head, foot, &pg, k, total, &m, base_pt)
     })
 }
@@ -4880,11 +4882,16 @@ fn face_pick(
     bold: bool,
     italic: bool,
     balance: bool,
+    palt: bool,
 ) -> Option<(&'static typeset::font::Family, String, bool)> {
     let (name, line) = match name.find(typeset::font::LINE_MARK) {
         Some(i) => name.split_at(i),
         None => (name, ""),
     };
+    // Kana of an absent proportional font take `palt` (a name may carry the mark already)
+    let palt = palt && (typeset::font::has_palt_mark(name) || typeset::font::kana_palt_wanted(name));
+    let name = typeset::font::without_palt_mark(name);
+    let name = name.as_str();
     let (fam, _) = typeset::font::for_document(Some(name)).ok()?;
     // その太さ・傾きの顔があれば、その顔で測り、その顔を埋めます
     let face_data = typeset::font::face_for_weight(&fam.name, bold, italic);
@@ -4898,6 +4905,7 @@ fn face_pick(
         Some(_) => typeset::font::weight_name(&fam.name, bold, italic),
         None => fam.name.clone(),
     };
+    let resolved = if palt && has_kana_palt(n_strokes) { resolved + typeset::font::PALT_MARK } else { resolved };
     let resolved = match em {
         Some(em) => typeset::font::half_width_name(&resolved, em),
         None => resolved,
@@ -4906,6 +4914,85 @@ fn face_pick(
     // Bold with no bold face: the outline is thickened
     let thickened = bold && !face_data.is_some_and(|k| k.bold);
     Some((n_strokes, resolved, thickened))
+}
+
+/// Whether the face has a `palt` feature
+fn has_kana_palt(face: &typeset::font::Family) -> bool {
+    typeset::font::load_arc(face)
+        .ok()
+        .is_some_and(|d| typeset::font::KanaPalt::from_data(&d, 0).is_some())
+}
+
+/// Whether the document can take `palt` widths at all: not an ODF file, and not vertical text
+fn takes_kana_palt(d: &typeset::Document) -> bool {
+    !d.odf_source && !d.vertical
+}
+
+/// Whether the kana of the text that names no face (drawn in the main face) take `palt`
+fn main_kana_palt(d: &typeset::Document) -> bool {
+    takes_kana_palt(d) && d.font.as_deref().is_some_and(typeset::font::kana_palt_wanted)
+}
+
+/// The metrics of the parts laid out with the names the document wrote (headers, footers,
+/// text boxes), with their `palt` widths
+fn part_metrics<'a>(
+    d: &typeset::Document,
+    font: &'a [u8],
+    run_fonts: &'a [(String, Vec<u8>)],
+) -> Result<typeset::Metrics<'a>, String> {
+    let mut m = typeset::Metrics::with_fonts(font, run_fonts)?;
+    if takes_kana_palt(d) {
+        m.set_kana_palt_by_name();
+        m.set_kana_palt(main_kana_palt(d));
+    }
+    Ok(m)
+}
+
+/// The number of a face name in the list of faces of a document; 0 (the main face) when it is
+/// not there. With `main_palt` the main face takes `palt`, so a name equal to its family finds
+/// the entry of its own first
+fn face_number(names: &[&str], name: Option<&str>, main_palt: bool) -> u8 {
+    let from = usize::from(main_palt);
+    name.and_then(|n| names.iter().skip(from).position(|x| *x == n).map(|i| i + from)).map(|i| i.min(255) as u8).unwrap_or(0)
+}
+
+/// Marks the pieces drawn in a face whose kana take `palt`
+fn mark_kana_palt_pieces(leaves: &mut [pdfw::Leaf], names: &[&str], main_palt: bool) {
+    for p in leaves.iter_mut().flat_map(|l| l.pieces.iter_mut()) {
+        let k = usize::from(p.font);
+        p.kana_palt = names.get(k).is_some_and(|n| typeset::font::has_palt_mark(n)) || (k == 0 && main_palt);
+    }
+}
+
+/// **The cells that run vertically keep full-width kana**: `palt` is for horizontal text
+fn unmark_vertical_cells(d: &mut typeset::Document, out: &mut Vec<(String, Vec<u8>)>, main_palt: bool) {
+    let default = d.font.clone();
+    for b in d.blocks.iter_mut() {
+        let typeset::Block::Table(t) = b else { continue };
+        for cell in t.rows.iter_mut().flatten() {
+            if !cell.text_dir.is_some_and(|d| d.runs_vertical()) {
+                continue;
+            }
+            for r in cell.paragraphs.iter_mut().flat_map(|p| p.runs.iter_mut()) {
+                let name = match &r.font {
+                    Some(n) if typeset::font::has_palt_mark(n) => typeset::font::without_palt_mark(n),
+                    None if main_palt => {
+                        let Some(n) = default.clone() else { continue };
+                        let Some((_, resolved, _)) = face_pick(&n, r.fmt.bold, r.fmt.italic, false, false) else { continue };
+                        resolved
+                    }
+                    _ => continue,
+                };
+                if !out.iter().any(|(n, _)| *n == name) {
+                    let pick = face_pick(&name, r.fmt.bold, r.fmt.italic, false, false);
+                    if let Some(bytes) = pick.and_then(|(f, _, _)| typeset::font::load(f).ok()) {
+                        out.push((name.clone(), bytes));
+                    }
+                }
+                r.font = Some(name);
+            }
+        }
+    }
 }
 
 /// **A face an odt names and this machine lacks is changed to the face LibreOffice draws it
@@ -5159,13 +5246,15 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
     let mut cache: BTreeMap<(String, bool, bool), Option<(String, &'static typeset::font::Family, bool)>> = BTreeMap::new();
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     let balance = d.balance_sbcs;
+    let palt = takes_kana_palt(d);
+    let main_palt = main_kana_palt(d);
     let base = d.base_pt();
     // Returns the extra advance (pt) of a thickened bold letter, 0 otherwise
     let mut fix = |r: &mut typeset::Run| -> f32 {
         let Some(name) = r.font.clone() else { return 0.0 };
         let (is_bold, is_italic) = (r.fmt.bold, r.fmt.italic);
         let hit = cache.entry((name.clone(), is_bold, is_italic)).or_insert_with(|| {
-            let (n_strokes, resolved, thickened) = face_pick(&name, is_bold, is_italic, balance)?;
+            let (n_strokes, resolved, thickened) = face_pick(&name, is_bold, is_italic, balance, palt)?;
             // A face that cannot be read is left out, as it always was
             typeset::font::load_arc(n_strokes).ok()?;
             Some((resolved, n_strokes, thickened))
@@ -5319,7 +5408,7 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
         wanted.extend(text_box_faces(d));
     }
     for (name, bold, italic) in wanted {
-        if let Some((n_strokes, resolved, _)) = face_pick(&name, bold, italic, balance) {
+        if let Some((n_strokes, resolved, _)) = face_pick(&name, bold, italic, balance, palt) {
             if !out.iter().any(|(n, _)| *n == resolved) {
                 if let Ok(bytes) = typeset::font::load(n_strokes) {
                     out.push((resolved, bytes));
@@ -5327,6 +5416,7 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
             }
         }
     }
+    unmark_vertical_cells(d, &mut out, main_palt);
     out
 }
 
@@ -5514,6 +5604,7 @@ pub fn layout_doc_memo(
     let mut m = typeset::Metrics::with_fonts(&bytes, run_fonts)?;
     // 主の書体がＭＳ 明朝などで、字送りの合う書体が無い機械なら、半角を 0.5em で測る
     m.set_half_width(want.as_deref().and_then(typeset::font::half_width_em));
+    m.set_kana_palt(main_kana_palt(d));
     lap.mark("fonts+metrics");
 
     let mut page = opts.page.or(d.page).unwrap_or_default();
@@ -6824,7 +6915,7 @@ pub fn text_box_layout(
     blocks: &[typeset::Block],
 ) -> Option<(grid::ShapeTextLayout, String)> {
     let run_fonts = hf_measure_fonts(d);
-    let m = typeset::Metrics::with_fonts(font, &run_fonts).ok()?;
+    let m = part_metrics(d, font, &run_fonts).ok()?;
     let base_pt = d.style_pt(None).unwrap_or(d.base_pt());
     let (laid, down) = text_box_laid(d, &m, base_pt, sh, blocks, "1", 1);
     let (il, _ir, it, _ib) = sh.look.text_ins_mm(sh.w_mm, sh.h_mm);

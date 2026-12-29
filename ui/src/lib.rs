@@ -61,6 +61,8 @@ pub mod palette;
 pub mod cliphtml;
 pub mod colordlg;
 pub mod symboldlg;
+/// Kana of an absent proportional font, shaped with `palt`
+pub mod kanatext;
 /// Ribbon widgets: large and small buttons, check box, styles gallery, collapsing card
 pub mod ribbonw;
 pub use lang::i18n::{language, language_label, languages, tr, tr_dyn, trf};

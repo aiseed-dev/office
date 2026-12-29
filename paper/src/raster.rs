@@ -148,12 +148,15 @@ impl Faces {
         self.datas.len()
     }
 
-    /// The advance of `ch` in face `font`, in em; `None` when the face has no glyph for it
-    pub fn advance_em(&self, font: usize, ch: char) -> Option<f32> {
+    /// The advance of `ch` in face `font`, in em; `None` when the face has no glyph for it. With
+    /// `kana_palt` the kana take the `palt` values of the face
+    pub fn advance_em(&self, font: usize, ch: char, kana_palt: bool) -> Option<f32> {
         let d = self.datas.get(font)?;
         let face = ttf_parser::Face::parse(d.data.data(), 0).ok()?;
         let gid = face.glyph_index(ch)?;
-        Some(face.glyph_hor_advance(gid)? as f32 / face.units_per_em() as f32)
+        let palt = kana_palt.then(|| typeset::font::KanaPalt::from_data(d.data.data(), 0)).flatten();
+        let change = palt.map_or(0, |p| p.adjustment(ch).1);
+        Some((i32::from(face.glyph_hor_advance(gid)?) + change) as f32 / face.units_per_em() as f32)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -608,7 +611,8 @@ fn letters(
         let size = p.size_pt as f64 * pt_px;
         let th = if p.tz > 0.0 { p.tz as f64 / 100.0 } else { 1.0 };
         // The same offsets the draw list gives (PDF: tx = (w0 * Tfs + Tc) * Th)
-        let offs = crate::advance::offsets(face, &p.text, p.size_pt, p.tc_pt, p.tz);
+        let palt = p.kana_palt.then(|| typeset::font::KanaPalt::from_data(fonts[fi], 0)).flatten();
+        let offs = crate::advance::offsets(face, &p.text, p.size_pt, p.tc_pt, p.tz, palt.as_ref());
         let gs: Vec<Glyph> = offs
             .glyphs
             .iter()

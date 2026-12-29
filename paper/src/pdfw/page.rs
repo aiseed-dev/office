@@ -2,6 +2,7 @@
 //! drawings, rules, pictures and text
 
 use super::*;
+use typeset::font::KanaPalt;
 
 type Rgb = (f32, f32, f32);
 
@@ -364,7 +365,13 @@ impl PageContent<'_> {
             c.set_horizontal_scaling(p.tz);
         }
         c.set_text_matrix([m0, m1, m2, m3, pt(p.x_mm), pt(p.y_mm)]);
-        c.show(Str(&bytes));
+        // (The faces of the PDF are one face each, so their number is 0)
+        match p.kana_palt.then(|| KanaPalt::from_data(self.faces[fi].raw_face().data, 0)).flatten() {
+            Some(palt) => show_with_palt(c, self.faces[fi].units_per_em(), &palt, &p.text, &bytes),
+            None => {
+                c.show(Str(&bytes));
+            }
+        }
         if stretched {
             c.set_horizontal_scaling(100.0);
         }
@@ -426,5 +433,76 @@ impl PageContent<'_> {
                 c.stroke();
             }
         }
+    }
+}
+
+/// **Writes glyphs whose places and advances `palt` changes** (`TJ`, PDF 32000 9.4.3): the
+/// widths of the font keep the face's own advances, since a glyph is shared with text set
+/// without `palt`. A number in the array moves left by that many thousandths of the size.
+/// `bytes` holds two bytes for each letter of `text`
+fn show_with_palt(c: &mut Content, units_per_em: u16, palt: &KanaPalt, text: &str, bytes: &[u8]) {
+    let units = f32::from(units_per_em);
+    let thousandths = |v: i32| v as f32 * 1000.0 / units;
+    let mut show = c.show_positioned();
+    let mut items = show.items();
+    // What is still to be moved before the next glyph
+    let mut pending = 0.0f32;
+    for (ch, code) in text.chars().zip(bytes.chunks(2)) {
+        let (shift, change) = palt.adjustment(ch);
+        let before = pending - thousandths(shift);
+        if before != 0.0 {
+            items.adjust(before);
+        }
+        items.show(Str(code));
+        pending = thousandths(shift - change);
+    }
+    if pending != 0.0 {
+        items.adjust(pending);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The glyphs of the PDF end where the advances with `palt` put them
+    #[test]
+    fn a_palt_run_of_the_pdf_is_as_wide_as_its_advances() {
+        let Ok((family, _)) = typeset::font::for_document(Some("Meiryo UI")) else { return };
+        let Ok(data) = typeset::font::load_arc(family) else { return };
+        let face = ttf_parser::Face::parse(&data, 0).expect("face");
+        let Some(palt) = KanaPalt::from_data(&data, 0) else { return };
+        let text = "テストトラック";
+        let units = face.units_per_em();
+        let bytes: Vec<u8> = text.chars().flat_map(|c| face.glyph_index(c).map_or(0, |g| g.0).to_be_bytes()).collect();
+        let mut content = Content::new();
+        show_with_palt(&mut content, units, &palt, text, &bytes);
+        let written = String::from_utf8_lossy(&content.finish()).into_owned();
+        // The numbers of the TJ array stand outside the strings (`<..>` or `(..)`)
+        let mut in_string = 0;
+        let mut escaped = false;
+        let outside: String = written
+            .chars()
+            .map(|c| {
+                match c {
+                    _ if escaped => escaped = false,
+                    '\\' => escaped = true,
+                    '(' | '<' => in_string += 1,
+                    ')' | '>' => in_string -= 1,
+                    _ if in_string == 0 => return c,
+                    _ => {}
+                }
+                ' '
+            })
+            .collect();
+        let moved: f32 = outside.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).filter_map(|n| n.parse::<f32>().ok()).sum();
+        let advances: f32 = text
+            .chars()
+            .map(|c| f32::from(face.glyph_index(c).and_then(|g| face.glyph_hor_advance(g)).unwrap_or(0)))
+            .sum();
+        let changes: i32 = text.chars().map(|c| palt.adjustment(c).1).sum();
+        let drawn = advances * 1000.0 / f32::from(units) - moved;
+        let laid = (advances + changes as f32) * 1000.0 / f32::from(units);
+        assert!((drawn - laid).abs() < 0.5, "drawn {drawn}, laid out {laid}: {written}");
     }
 }

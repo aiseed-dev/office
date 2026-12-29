@@ -575,6 +575,16 @@ impl Calc {
         Some(SharedString::from(family_name))
     }
 
+    /// Whether the kana of text in the font `name` take `palt` (not in an ods)
+    pub(crate) fn kana_palt(&self, name: Option<&str>) -> bool {
+        !self.book.print_as_libreoffice && name.is_some_and(typeset::font::kana_palt_wanted)
+    }
+
+    /// The font name `slant::text` draws in: marked when its kana take `palt`
+    pub(crate) fn draw_face(&self, name: Option<&str>) -> Option<String> {
+        name.map(|n| if self.kana_palt(Some(n)) { typeset::font::mark_kana_palt(n).into_owned() } else { n.to_string() })
+    }
+
     /// The font `name` on an element, with the family its missing letters are drawn in
     pub(crate) fn in_face<E: Styled>(&self, mut d: E, name: &str) -> E {
         if let Some(fam) = self.screen_family(name) {
@@ -599,6 +609,15 @@ impl Calc {
     /// The width in pixels of `t` in the font and size of the cell format `f`, measured with
     /// GPUI's text system (the font the cell is drawn in), not estimated per character
     pub(crate) fn text_width(&self, window: &Window, f: &book::CellFormat, t: &str) -> f32 {
+        self.width_of(window, f, t, self.kana_palt(self.eff_font(f).as_deref()))
+    }
+
+    /// [`Calc::text_width`] for text that is drawn without `palt`, as in the formula bar
+    pub(crate) fn plain_text_width(&self, window: &Window, f: &book::CellFormat, t: &str) -> f32 {
+        self.width_of(window, f, t, false)
+    }
+
+    fn width_of(&self, window: &Window, f: &book::CellFormat, t: &str, kana_palt: bool) -> f32 {
         let size = cell_font_px(f.size_c, self.zoom);
         let name = self.eff_font(f);
         let family = name.as_deref()
@@ -619,7 +638,7 @@ impl Calc {
             underline: None,
             strikethrough: None,
         };
-        f32::from(window.text_system().shape_line(SharedString::from(t.to_string()), px(size), &[run], None).width)
+        f32::from(ui::kanatext::Line::shape(window, t, px(size), &[run], kana_palt).width)
     }
 
     /// A justified or distributed text: each line is spread over `avail_px` by the routine
@@ -645,7 +664,7 @@ impl Calc {
                 if *ch == ' ' {
                     continue;
                 }
-                line = line.child(div().absolute().left(px(xs[i])).top(px(0.0)).child(crate::slant::text(ch.to_string(), italic, name.as_deref())));
+                line = line.child(div().absolute().left(px(xs[i])).top(px(0.0)).child(crate::slant::text(ch.to_string(), italic, self.draw_face(name.as_deref()).as_deref())));
             }
             col = col.child(line);
         }
@@ -666,7 +685,8 @@ impl Calc {
         for ch in text.chars() {
             let w = self.text_width(window, f, &ch.to_string());
             if ch != ' ' {
-                out.push(div().absolute().left(px(x0 + d * cos)).top(px(y0 - d * sin)).child(SharedString::from(ch.to_string())).into_any_element());
+                let glyph = ui::kanatext::text(ch.to_string(), self.kana_palt(self.eff_font(f).as_deref()));
+                out.push(div().absolute().left(px(x0 + d * cos)).top(px(y0 - d * sin)).child(glyph).into_any_element());
             }
             // Upright glyphs on a slant: step far enough that neighbours' boxes do not overlap
             d += (w / cos.abs().max(0.05)).min(size / sin.abs().max(0.05));
@@ -734,7 +754,7 @@ impl Calc {
             };
             let part = |r: std::ops::Range<usize>| cs[r].iter().map(|c| c.0).collect::<String>();
             if runs.is_empty() {
-                col = col.child(line.child(div().flex_none().child(crate::slant::text(part(r), italic, name.as_deref()))));
+                col = col.child(line.child(div().flex_none().child(crate::slant::text(part(r), italic, self.draw_face(name.as_deref()).as_deref()))));
                 continue;
             }
             line = line.items_baseline();
@@ -831,7 +851,7 @@ impl Calc {
             Some(rs) if !shown.contains('\n') && rs.iter().map(|r| r.text.as_str()).collect::<String>() == shown => {
                 self.rich_body(rs, italic, font)
             }
-            _ => crate::slant::text(shown, italic, font),
+            _ => crate::slant::text(shown, italic, self.draw_face(font).as_deref()),
         }
     }
 
@@ -878,7 +898,7 @@ impl Calc {
         if let Some(name) = &r.font {
             t = self.in_face(t, name);
         }
-        t.child(crate::slant::text(text, r.italic.unwrap_or(italic), r.font.as_deref().or(font)))
+        t.child(crate::slant::text(text, r.italic.unwrap_or(italic), self.draw_face(r.font.as_deref().or(font)).as_deref()))
     }
 }
 

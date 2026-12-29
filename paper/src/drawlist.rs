@@ -258,7 +258,12 @@ pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
             }
             // Where each character starts, in points from `x` along the
             // baseline: letter spacing and horizontal scale are in it
-            let offs = usable.then(|| crate::advance::offsets(&faces[fi], &p.text, p.size_pt, p.tc_pt, p.tz));
+            let palt = (usable && p.kana_palt).then(|| {
+                // (the bytes are one face already, or a whole collection with the number in it)
+                let whole = ttf_parser::fonts_in_collection(&fonts[fi].data).is_some();
+                typeset::font::KanaPalt::from_data(&fonts[fi].data, if whole { fonts[fi].index } else { 0 })
+            }).flatten();
+            let offs = usable.then(|| crate::advance::offsets(&faces[fi], &p.text, p.size_pt, p.tc_pt, p.tz, palt.as_ref()));
             // The part of the page the text is cut to, [x, y, w, h] like a
             // fill. It is left out when the ink of an upright run lies inside
             // it, since the cut would change nothing; when unsure it stays.

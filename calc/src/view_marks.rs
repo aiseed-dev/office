@@ -513,7 +513,7 @@ impl Calc {
                     let blk = self.wrap_block(window, &f, f.italic, &shown, if same { runs } else { &[] }, wrap_w, is_num);
                     out.push(d.justify_start().child(blk).into_any_element());
                 } else if let Some(s) = book::format_spaced(&v, f.number_format.as_deref(), self.book.date1904).filter(|s| is_num && s.joined() == shown) {
-                    out.push(d.child(crate::view_grid::spaced_text(&s, f.italic, self.eff_font(&f).as_deref())).into_any_element());
+                    out.push(d.child(crate::view_grid::spaced_text(&s, f.italic, self.draw_face(self.eff_font(&f).as_deref()).as_deref())).into_any_element());
                 } else {
                     out.push(d.child(self.one_line_body(a, shown, f.italic, self.eff_font(&f).as_deref())).into_any_element());
                 }

@@ -511,6 +511,17 @@ impl Writer {
         }
     }
 
+    /// **Whether the kana of a run are shaped with `palt` on the screen**, as the layout measured
+    /// them: the run's face (or the document's) is an absent proportional font, the document is
+    /// not an odt and its text runs horizontally
+    pub(crate) fn screen_palt(&self, font: Option<&str>) -> bool {
+        !self.doc.odf_source
+            && !self.doc.vertical
+            && font
+                .or(self.doc.font.as_deref())
+                .is_some_and(|n| typeset::font::has_palt_mark(n) || typeset::font::kana_palt_wanted(n))
+    }
+
     /// The document's own drawings, ready to place on the paper: the image
     /// of each shape and its box in px, `[left, top, width, height]`.
     ///

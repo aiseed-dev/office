@@ -6,10 +6,11 @@
 
 use gpui::{
     App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
-    Pixels, RenderImage, ShapedLine, SharedString, Style, Window, point, px, size,
+    Pixels, RenderImage, SharedString, Style, Window, point, px, size,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
+use ui::kanatext::Line;
 
 /// Whether italic text in the font `name` has to be leaned here, and whether it has to be
 /// thickened too. `None` when the family has an italic face.
@@ -56,6 +57,10 @@ pub(crate) fn leans(italic: bool, bold: bool, font: Option<&str>) -> bool {
 /// leans; any other text is the plain text element.
 pub(crate) fn text(s: impl Into<SharedString>, italic: bool, font: Option<&str>) -> gpui::AnyElement {
     let s: SharedString = s.into();
+    // (a name marked by `Calc::draw_face` has its kana shaped with `palt`)
+    let palt = font.is_some_and(typeset::font::has_palt_mark);
+    let unmarked = font.map(typeset::font::without_palt_mark);
+    let font = unmarked.as_deref();
     // (The weight is known only when the text is drawn)
     if italic
         && !s.is_empty()
@@ -63,14 +68,16 @@ pub(crate) fn text(s: impl Into<SharedString>, italic: bool, font: Option<&str>)
             || leans(true, true, font)
             || (!s.is_ascii() && font.is_some_and(|n| stand_in(n).is_some() && s.chars().any(|c| lacks(n, c)))))
     {
-        return Slanted { text: s, font: font.unwrap_or_default().to_string() }.into_any_element();
+        return Slanted { text: s, font: font.unwrap_or_default().to_string(), palt }.into_any_element();
     }
-    s.into_any_element()
+    ui::kanatext::text(s, palt)
 }
 
 struct Slanted {
     text: SharedString,
     font: String,
+    /// The kana are shaped with `palt`
+    palt: bool,
 }
 
 impl IntoElement for Slanted {
@@ -81,7 +88,7 @@ impl IntoElement for Slanted {
 }
 
 impl Element for Slanted {
-    type RequestLayoutState = ShapedLine;
+    type RequestLayoutState = Line;
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
@@ -98,10 +105,10 @@ impl Element for Slanted {
         _: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, ShapedLine) {
+    ) -> (LayoutId, Line) {
         let look = window.text_style();
         let run = look.to_run(self.text.len());
-        let line = window.text_system().shape_line(self.text.clone(), look.font_size.to_pixels(window.rem_size()), &[run], None);
+        let line = Line::shape(window, &self.text, look.font_size.to_pixels(window.rem_size()), &[run], self.palt);
         let mut style = Style::default();
         style.size = size(line.width.into(), window.line_height().into());
         style.flex_shrink = 0.0;
@@ -113,7 +120,7 @@ impl Element for Slanted {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
-        _: &mut ShapedLine,
+        _: &mut Line,
         _: &mut Window,
         _: &mut App,
     ) {
@@ -124,7 +131,7 @@ impl Element for Slanted {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        line: &mut ShapedLine,
+        line: &mut Line,
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
@@ -171,7 +178,7 @@ impl Element for Slanted {
             }
         }
         if !drawn.contains(&true) {
-            let _ = line.paint(bounds.origin, height, gpui::TextAlign::Left, None, window, cx);
+            line.paint(bounds.origin, height, window, cx);
             return;
         }
         if drawn.contains(&false) {
@@ -191,8 +198,7 @@ impl Element for Slanted {
                 }
                 runs.push(run);
             }
-            let rest = window.text_system().shape_line(self.text.clone(), line.font_size, &runs, None);
-            let _ = rest.paint(bounds.origin, height, gpui::TextAlign::Left, None, window, cx);
+            Line::shape(window, &self.text, line.font_size, &runs, self.palt).paint(bounds.origin, height, window, cx);
         }
         // The lines under and through the text stay straight. They are drawn as the lines of
         // the same text in no colour
@@ -206,8 +212,7 @@ impl Element for Slanted {
             if let Some(s) = &mut run.strikethrough {
                 s.color = s.color.or(ink);
             }
-            let marks = window.text_system().shape_line(self.text.clone(), line.font_size, &[run], None);
-            let _ = marks.paint(bounds.origin, height, gpui::TextAlign::Left, None, window, cx);
+            Line::shape(window, &self.text, line.font_size, &[run], self.palt).paint(bounds.origin, height, window, cx);
         }
     }
 }

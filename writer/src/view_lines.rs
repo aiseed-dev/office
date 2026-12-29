@@ -226,7 +226,7 @@ impl Writer {
                         .font_family(family)
                         .font_weight(weight)
                         .whitespace_nowrap()
-                        .child(SharedString::from(text));
+                        .child(ui::kanatext::text(text, self.screen_palt(c0.font.as_deref())));
                     if f.italic {
                         d = d.italic();
                     }
@@ -366,7 +366,7 @@ impl Writer {
                                 .font_weight(weight)
                                 .whitespace_nowrap()
                                 .text_color(if active { crate::dk::lc(0x165E83) } else { rgb(0x8899A6) })
-                                .child(SharedString::from(text)));
+                                .child(ui::kanatext::text(text, self.screen_palt(c0.font.as_deref()))));
                             i = j;
                         }
                     }
@@ -427,8 +427,9 @@ impl Writer {
                                 .font_family(self.font_name.clone())
                                 .whitespace_nowrap()
                                 .text_color(rgb(0x1C1C1C))
-                                .child(SharedString::from(
-                                    nl.cells.iter().map(|c| c.ch).collect::<String>())));
+                                .child(ui::kanatext::text(
+                                    nl.cells.iter().map(|c| c.ch).collect::<String>(),
+                                    self.screen_palt(nl.cells[0].font.as_deref()))));
                         }
                     }
                 }

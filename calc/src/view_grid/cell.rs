@@ -553,7 +553,7 @@ impl Cell<'_> {
             let icon = cond_icon_element(glyph, hex(colour), size).absolute().left(px(left)).top(px((self.h - size) / 2.0));
             let clear = !(f.align == HAlign::Right || right_number || f.align == HAlign::Center);
             let d = d.relative().child(icon).when(clear, |d| d.pl(px(size + 6.0 + 2.0)));
-            return d.child(crate::slant::text(shown, italic, self.font().as_deref()));
+            return d.child(crate::slant::text(shown, italic, calc.draw_face(self.font().as_deref()).as_deref()));
         }
         if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
             // Each line is spread over the cell's width
@@ -575,8 +575,8 @@ impl Cell<'_> {
         }
         let spaced = book::format_spaced(&self.value, self.code.as_deref(), calc.book.date1904);
         match spaced.filter(|s| !calc.show_formulas && s.joined() == shown) {
-            Some(s) => d.child(spaced_text(&s, italic, self.font().as_deref())),
-            None => d.child(crate::slant::text(shown, italic, self.font().as_deref())),
+            Some(s) => d.child(spaced_text(&s, italic, calc.draw_face(self.font().as_deref()).as_deref())),
+            None => d.child(crate::slant::text(shown, italic, calc.draw_face(self.font().as_deref()).as_deref())),
         }
     }
 }

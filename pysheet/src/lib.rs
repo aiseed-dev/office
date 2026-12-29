@@ -350,6 +350,8 @@ fn fitted_for_print(book: &book::Book) -> book::Book {
     let mut b = book.clone();
     let standard = b.default_font.clone();
     let basis = b.col_basis;
+    // An ods is measured as LibreOffice does, without `palt`
+    let _plain = b.print_as_libreoffice.then(typeset::font::without_kana_palt);
     for sh in &mut b.sheets {
         book::row_fit::refit_rows(sh, standard.as_ref(), &basis);
     }

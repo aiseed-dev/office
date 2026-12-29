@@ -357,7 +357,7 @@ mod tests {
         let mut end = 0.0f32;
         for p in leaves[0].pieces.iter().filter(|p| p.text != "cell") {
             let em: f32 = p.text.chars()
-                .map(|c| faces.advance_em(p.font as usize, c).unwrap_or_else(|| panic!("{c} is not in {:?}", fonts[p.font as usize].0)))
+                .map(|c| faces.advance_em(p.font as usize, c, p.kana_palt).unwrap_or_else(|| panic!("{c} is not in {:?}", fonts[p.font as usize].0)))
                 .sum();
             // The width the layout counted is the width the face draws
             assert!((em * p.size_pt * 25.4 / 72.0 - p.w_mm).abs() < 0.05, "{:?}: {} {}", p.text, em * p.size_pt * 25.4 / 72.0, p.w_mm);

@@ -1625,6 +1625,9 @@ pub fn split_half_width(name: &str) -> (&str, Option<f32>) {
     }
 }
 
+mod kana_palt;
+pub use kana_palt::*;
+
 /// **The mark of the face a bold or italic run is drawn with.**
 ///
 /// A run names a family, not a weight. The value after the mark says which
@@ -2635,14 +2638,19 @@ pub fn letter_advance_em(font: Option<&str>, bold: bool, italic: bool, ch: char)
     if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
         return v;
     }
+    // A name with [`PALT_MARK`] takes the `palt` widths of kana
+    let marked = font.is_some_and(has_palt_mark);
+    let unmarked = font.map(without_palt_mark);
     let adv = |f: &Family, b: bool, i: bool| -> Option<f32> {
         let f = face_for_weight(&f.name, b, i).unwrap_or(f);
         let data = load_arc(f).ok()?;
         let face = ttf_parser::Face::parse(&data, 0).ok()?;
         let g = face.glyph_index(ch)?;
-        Some(face.glyph_hor_advance(g)? as f32 / face.units_per_em() as f32)
+        let palt = if marked && is_kana(ch) { KanaPalt::of(&face) } else { None };
+        let change = palt.map_or(0, |p| p.adjustment(ch).1);
+        Some((i32::from(face.glyph_hor_advance(g)?) + change) as f32 / face.units_per_em() as f32)
     };
-    let name = font.filter(|s| !s.is_empty());
+    let name = unmarked.as_deref().filter(|s| !s.is_empty());
     let v = (|| {
         if let Some(em) = name.and_then(half_width_em) {
             if (' '..='~').contains(&ch) {

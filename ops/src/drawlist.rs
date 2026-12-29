@@ -47,6 +47,8 @@ pub fn fill_form(
     dir: Option<&std::path::Path>,
 ) -> Result<book::Book, String> {
     paper::grid::install_cell_measure();
+    // An ods is measured as LibreOffice does, without `palt`
+    let _plain = form.print_as_libreoffice.then(typeset::font::without_kana_palt);
     let (mut filled, choices) = book::form::fill_choices(form, data, dir);
     if choices.is_empty() {
         return Ok(filled);

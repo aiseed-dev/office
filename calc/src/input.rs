@@ -2617,6 +2617,8 @@ impl Calc {
     pub(crate) fn refit_rows(&mut self, rows: std::ops::RangeInclusive<u32>) {
         let basis = self.book.col_basis;
         let std = self.book.default_font.clone();
+        // An ods is measured as LibreOffice does, without `palt`
+        let _plain = self.book.print_as_libreoffice.then(typeset::font::without_kana_palt);
         let sh = &mut self.book.sheets[self.active];
         // The fit sets the sheet's default row height when it has none; the sheet keeps
         // its own (an undo step holds the heights of the rows only)

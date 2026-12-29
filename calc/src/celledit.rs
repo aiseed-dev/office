@@ -747,7 +747,7 @@ impl Calc {
         }
         let colors = self.ref_text_colors();
         let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit, self.caret_on, al, Some(inner_w), &colors, &styles,
-            (f.italic, self.eff_font(&f).as_deref()));
+            (f.italic, self.draw_face(self.eff_font(&f).as_deref()).as_deref()));
         box_ = box_
             .child(div().absolute().left(px(pad)).top(px(top)).child(lines))
             .child(div().absolute().left(px(0.0)).top(px(0.0)).size_full().border_2().border_color(chrome.accent));
@@ -766,7 +766,7 @@ impl Calc {
             ..Default::default()
         };
         let width = |c: char| -> f32 {
-            if c == '\n' { 0.0 } else { self.text_width(window, &f, &c.to_string()) }
+            if c == '\n' { 0.0 } else { self.plain_text_width(window, &f, &c.to_string()) }
         };
         let line_h = size * 1.3;
         let avail = self.fbar_expand.then(|| (inner_w - 2.0 * pad).max(size));
@@ -774,7 +774,7 @@ impl Calc {
         let styles = self.edit_styles(&text);
         let bold_f = book::CellFormat { bold: true, ..f.clone() };
         let width_b = |c: char| -> f32 {
-            if c == '\n' { 0.0 } else { self.text_width(window, &bold_f, &c.to_string()) }
+            if c == '\n' { 0.0 } else { self.plain_text_width(window, &bold_f, &c.to_string()) }
         };
         let width_at = |i: usize, c: char| -> f32 {
             if styles.iter().any(|(r, run)| r.contains(&i) && run.bold == Some(true)) { width_b(c) } else { width(c) }

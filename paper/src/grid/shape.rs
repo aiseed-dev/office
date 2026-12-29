@@ -7,7 +7,7 @@ type Pt = (f32, f32);
 type Rgb = (f32, f32, f32);
 
 /// The shape whose anchor cell is at (x, y_top), in mm from the bottom left of the page
-pub(super) fn draw_shape(ink: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fonts: &[String]) {
+pub(super) fn draw_shape(ink: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fonts: (&[String], bool)) {
     let mm = 25.4 / 96.0;
     let at = Frame {
         x: x + sp.dx_px * mm * scale,

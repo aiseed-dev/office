@@ -106,6 +106,9 @@ pub struct Piece {
     /// the bottom left), for the text of a shape that runs over a page
     /// break. `None` is not cut
     pub clip: Option<[f32; 4]>,
+    /// The kana are placed and advanced by the `palt` values of the face
+    /// ([`typeset::font::KanaPalt`])
+    pub kana_palt: bool,
 }
 
 /// 絵を PDF に載せる形にする。返りは(中身, 幅, 高さ, JPEG か)。
@@ -1342,7 +1345,8 @@ pub fn sheet_to_pdf_fonts<W: std::io::Write, F: Fn(usize) -> Vec<typeset::Line>>
     let font_of = |name: Option<&str>| -> u8 {
         name.and_then(|n| names.iter().position(|x| *x == n)).map(|i| i.min(255) as u8).unwrap_or(0)
     };
-    let (pages, lost) = sheet_leaves_fonts(sheet, paper, dress, page_decor, &font_of);
+    let (mut pages, lost) = sheet_leaves_fonts(sheet, paper, dress, page_decor, &font_of);
+    crate::mark_kana_palt_pieces(&mut pages, &names, false);
     let datas: Vec<&[u8]> = fonts.iter().map(|(_, d)| d.as_slice()).collect();
     write_pages_fonts(&pages, paper.width_mm, paper.height_mm, &datas, out)?;
     Ok(lost)
@@ -1698,6 +1702,7 @@ pub(crate) fn lines_onto(
                 deco: c.fmt.deco(),
                 bold: c.fmt.bold,
                 highlight: c.fmt.highlight.clone(),
+                kana_palt: false,
                 font: font_of(c.font.as_deref()),
                 rotation: 0.0,
                 italic: c.fmt.italic,

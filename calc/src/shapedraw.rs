@@ -20,14 +20,25 @@ pub(crate) struct ShapeHit {
     /// layout measured them with (`paper::grid::face_advance`)
     pub font: Option<String>,
     pub zoom: f32,
+    /// Whether the kana of absent proportional fonts take `palt` (not in an ods)
+    pub kana_palt: bool,
 }
 
 const MM_PX: f32 = 96.0 / 25.4;
 
+/// The widths the text of a shape is laid out and hit with
+fn letter_widths<'a>(base: Option<&'a str>, kana_palt: bool) -> Box<dyn Fn(&book::RunLook, char) -> f32 + 'a> {
+    if kana_palt {
+        Box::new(paper::grid::face_advance_with_palt(base))
+    } else {
+        Box::new(paper::grid::face_advance(base))
+    }
+}
+
 impl ShapeHit {
     /// The width of a letter in mm at the zoom, from the face it is set in
     pub(crate) fn width(&self) -> impl Fn(&book::RunLook, char) -> f32 + '_ {
-        let f = paper::grid::face_advance(self.font.as_deref());
+        let f = letter_widths(self.font.as_deref(), self.kana_palt);
         let z = self.zoom;
         move |l: &book::RunLook, c: char| f(l, c) * z
     }
@@ -78,10 +89,13 @@ impl Calc {
         }
         let mut b = book::Book::new();
         b.default_font = self.book.default_font.clone();
+        b.print_as_libreoffice = self.book.print_as_libreoffice;
         b.sheets[0].shapes_new.push(one);
         let faces = ops::pdf::book_faces(&b).ok()?;
         let names: Vec<String> = faces.iter().map(|(n, _)| n.clone()).collect();
-        let (leaf, side) = paper::grid::shape_text_leaf(&b.sheets[0].shapes_new[0], &names);
+        let default = b.default_font.as_ref().map_or("", |(n, _)| n.as_str());
+        let palt_default = (!b.print_as_libreoffice).then_some(default);
+        let (leaf, side) = paper::grid::shape_text_leaf(&b.sheets[0].shapes_new[0], &names, palt_default);
         let data: Vec<&[u8]> = faces.iter().map(|(_, d)| d.as_slice()).collect();
         // Two pixels of the picture for one of the screen, as for the shapes
         let png = paper::raster::clear_picture(&leaf, side, side, 2.0 * MM_PX * z, &data).png().ok()?;
@@ -110,8 +124,10 @@ impl Calc {
         let mut lsp = sp.clone();
         let (a, b, c, d) = lsp.text_fmt.ins_mm;
         lsp.text_fmt.ins_mm = (a * z, b * z, c * z, d * z);
-        let lay = paper::grid::shape_text_layout(&lsp, text, w / MM_PX, h / MM_PX, z);
-        let hit = ShapeHit { x0: x, y0: y, layout: lay, font: sp.text_fmt.font.clone(), zoom: z };
+        let kana_palt = !self.book.print_as_libreoffice;
+        let widths = letter_widths(lsp.text_fmt.font.as_deref(), kana_palt);
+        let lay = paper::grid::shape_text_layout_with(&lsp, text, w / MM_PX, h / MM_PX, z, &*widths);
+        let hit = ShapeHit { x0: x, y0: y, layout: lay, font: sp.text_fmt.font.clone(), zoom: z, kana_palt };
         let wf = hit.width();
         let ink_default = AUTO_CELL_TEXT;
         let mut out: Vec<gpui::AnyElement> = Vec::new();
@@ -189,7 +205,7 @@ impl Calc {
                 if l.strike {
                     d = d.line_through();
                 }
-                out.push(d.child(crate::slant::text(sg.text.trim_end_matches('\n').to_string(), l.italic, font)).into_any_element());
+                out.push(d.child(crate::slant::text(sg.text.trim_end_matches('\n').to_string(), l.italic, self.draw_face(font).as_deref())).into_any_element());
             }
         }
         if let Some((_, marked, caret)) = editing {

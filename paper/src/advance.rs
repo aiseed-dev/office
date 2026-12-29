@@ -5,6 +5,7 @@
 //! where the engine puts it in its own picture and PDF.
 
 use ttf_parser::{Face, GlyphId};
+use typeset::font::KanaPalt;
 
 /// The characters of a run, one entry per `char` of the text.
 pub struct Offsets {
@@ -21,7 +22,10 @@ pub struct Offsets {
 /// `(w0 * size + Tc) * Th`, where `Th` is `tz / 100` (`tz <= 0` means 100).
 /// A character without a glyph starts at the current offset and does not
 /// advance, as the PDF does with its default width of 0.
-pub fn offsets(face: &Face, text: &str, size_pt: f32, tc_pt: f32, tz: f32) -> Offsets {
+///
+/// With `palt` the kana take the `palt` values of the face: a start includes the shift of
+/// its glyph, and the advance changes with it.
+pub fn offsets(face: &Face, text: &str, size_pt: f32, tc_pt: f32, tz: f32, palt: Option<&KanaPalt>) -> Offsets {
     let em = face.units_per_em() as f64;
     let th = if tz > 0.0 { tz as f64 / 100.0 } else { 1.0 };
     let (size, tc) = (size_pt as f64, tc_pt as f64);
@@ -31,11 +35,14 @@ pub fn offsets(face: &Face, text: &str, size_pt: f32, tc_pt: f32, tz: f32) -> Of
     for ch in text.chars() {
         let gid = face.glyph_index(ch);
         glyphs.push(gid);
-        starts.push(at);
-        if let Some(gid) = gid {
-            let adv = face.glyph_hor_advance(gid).unwrap_or(0) as f64;
-            at += (adv / em * size + tc) * th;
-        }
+        let Some(gid) = gid else {
+            starts.push(at);
+            continue;
+        };
+        let (shift, change) = palt.map_or((0, 0), |p| p.adjustment(ch));
+        let advance = i32::from(face.glyph_hor_advance(gid).unwrap_or(0)) + change;
+        starts.push(at + f64::from(shift) / em * size * th);
+        at += (f64::from(advance) / em * size + tc) * th;
     }
     Offsets { glyphs, starts, end: at }
 }
@@ -59,7 +66,7 @@ mod tests {
     #[test]
     fn plain_advances_add_up() {
         with_face("見本", |face| {
-            let o = offsets(face, "見本", 10.0, 0.0, 0.0);
+            let o = offsets(face, "見本", 10.0, 0.0, 0.0, None);
             assert_eq!(o.starts.len(), 2);
             assert_eq!(o.starts[0], 0.0);
             assert!((o.starts[1] - adv(face, '見', 10.0)).abs() < 1e-9);
@@ -70,7 +77,7 @@ mod tests {
     #[test]
     fn letter_spacing_and_scale_apply_to_each_character() {
         with_face("見本", |face| {
-            let o = offsets(face, "見本", 10.0, 2.0, 50.0);
+            let o = offsets(face, "見本", 10.0, 2.0, 50.0, None);
             let first = (adv(face, '見', 10.0) + 2.0) * 0.5;
             assert!((o.starts[1] - first).abs() < 1e-9);
             assert!((o.end - first - (adv(face, '本', 10.0) + 2.0) * 0.5).abs() < 1e-9);
@@ -81,7 +88,7 @@ mod tests {
     fn a_character_without_a_glyph_does_not_advance() {
         with_face("見本", |face| {
             // U+10FFFF is not in any font
-            let o = offsets(face, "見\u{10FFFF}本", 10.0, 2.0, 0.0);
+            let o = offsets(face, "見\u{10FFFF}本", 10.0, 2.0, 0.0, None);
             assert!(o.glyphs[1].is_none());
             assert_eq!(o.starts[1], o.starts[2]);
             assert!((o.starts[2] - (adv(face, '見', 10.0) + 2.0)).abs() < 1e-9);
