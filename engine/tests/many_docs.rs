@@ -154,3 +154,27 @@ fn mixed_prose_and_table_sections_round_trip() {
         "往復で節の数が変わった"
     );
 }
+
+/// A file of several documents is written back as it was, and an edit changes its paragraph only
+#[test]
+fn several_documents_are_written_back_as_they_were() {
+    for src in [
+        "= Log\n:doctype: book\n\nNewest first.\n\n= Two\n\n* a\n*  b\n\n\n= One\n\nfirst line\nsecond line.\n",
+        ":doctype: book\n\n\n[discrete]\n= A\n\ntext\n[discrete]\n= B\n:x: 1\n\n[NOTE]\nnote\n\n\n",
+        "text alone\n\n[discrete]\n= A\n\n....\n= no title\n\n\n....\n= B\nlast",
+        "= A\r\n\r\ntext\r\n\r\n\r\n= B\r\n\r\nend\r\n",
+    ] {
+        let mut docs = adoc::parse_many(&src.replace("\r\n", "\n")).unwrap();
+        assert!(docs.len() > 1, "{src}");
+        adoc::keep_sources(&mut docs, src);
+        assert_eq!(adoc::write_many(&docs), src);
+        let last = docs[0].blocks.len() - 1;
+        if let typeset::Block::Para(p) = &mut docs[0].blocks[last] {
+            p.runs[0].text.push('!');
+            p.raw_adoc = None;
+        }
+        let out = adoc::write_many(&docs);
+        let changed = src.lines().zip(out.lines()).filter(|(a, b)| a != b).count();
+        assert_eq!((changed, out.lines().count()), (1, src.lines().count()), "{out}");
+    }
+}

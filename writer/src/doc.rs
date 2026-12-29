@@ -3432,13 +3432,11 @@ impl Writer {
                 return;
             }
         };
+        // Keep the text of each block, so that saving writes the blocks that were not
+        // changed as they were (the file's own line ends and blank lines too)
+        typeset::adoc::keep_sources(&mut docs_of, &String::from_utf8_lossy(bytes));
         let mut doc = docs_of.first().cloned().unwrap_or_default();
         let n_sheets = docs_of.len();
-        if n_sheets == 1 {
-            // Keep the text of each block, so that saving writes the blocks that were not
-            // changed as they were (the file's own line ends and blank lines too)
-            typeset::adoc::keep_source(&mut doc, &String::from_utf8_lossy(bytes));
-        }
         self.target = Target::Body;
         self.hf_edit = None;
         self.track = false;
@@ -3462,6 +3460,8 @@ impl Writer {
         let mut table_notes = crate::exttable::fill(std::slice::from_mut(&mut doc), p);
         if n_sheets > 1 {
             table_notes.extend(crate::exttable::fill(&mut docs_of[1..], p));
+            // (their rows count as they were read, as those of the first document do below)
+            docs_of[1..].iter_mut().for_each(typeset::adoc::seal);
         }
         self.notes.extend(table_notes.into_iter().map(SharedString::from));
         self.set_doc(doc);

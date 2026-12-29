@@ -429,7 +429,7 @@ impl<'s> Reader<'s> {
         // The title of a block and the `[cols=…]` of a table leave the `[.name]` and the anchors
         // before them to the table or the block below (`[.tables]`, `.Sales`, `|===`). Before any
         // other line they go back as lines
-        let for_block_below = role == "ブロックの題" || role == "指定の行" && cols_of(l).is_some();
+        let for_block_below = role == "ブロックの題" || role == "指定の行" && TableLine::read(l).is_some();
         if !for_block_below {
             self.push_style_line();
         }
@@ -543,26 +543,28 @@ impl<'s> Reader<'s> {
         Some(title)
     }
 
-    /// The widths of the `[cols="1,3"]` line before a table
-    fn cols_before(&self) -> Option<Vec<f32>> {
+    /// The attribute line before a table (`[%header,cols="1,3"]`)
+    fn line_before(&self) -> Option<TableLine> {
         let prev = self.last_para().filter(|p| p.style_id.as_deref() == Some("指定の行"))?;
-        cols_of(prev.raw_adoc.as_deref().unwrap_or(""))
+        TableLine::read(prev.raw_adoc.as_deref().unwrap_or(""))
     }
 
     fn table(&mut self, n: usize) -> Result<(), String> {
         let src = self.table_source(n)?;
         // The number of columns comes from `[cols=…]` first: the text of an `a|` cell goes on in
         // the next lines, so the cells of the first line do not tell it
-        let cols = self.cols_before();
-        let mut t = parse_table_lines(&src.rows, &mut self.doc, &mut self.notes, cols.as_ref().map(Vec::len))?;
+        let line = self.line_before();
+        let mut t = parse_table_lines(&src.rows, &mut self.doc, &mut self.notes, line.as_ref())?;
         t.header_row |= src.heading_line && !src.no_header;
-        keep_table_raw(&mut t, &src.body);
         // The line went into the table. Left where it is, it would be written twice
-        if let Some(ratio) = cols {
-            t.col_ratio = ratio;
+        if let Some(line) = line {
             self.pop_lead();
-            self.not_skipped(BLOCK_SPEC);
+            if line.whole {
+                self.not_skipped(BLOCK_SPEC);
+            }
+            line.give_to(&mut t);
         }
+        keep_table_raw(&mut t, &src.body);
         if let Some(title) = self.take_title() {
             t.title = Some(title);
         }

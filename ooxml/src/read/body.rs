@@ -1780,6 +1780,7 @@ impl BodyReader {
                 role: None,
                 // docx は幅を mm で持つので、割合は空のまま
                 col_ratio: Vec::new(),
+                adoc_line: None,
                 header_row: b.header_row,
                 // docx の表は題を持たない
                 title: None,

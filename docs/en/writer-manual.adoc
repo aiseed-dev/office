@@ -753,7 +753,7 @@ One thing per row, shown three ways: how you type it in the text, which ribbon b
 |Description list |`term:: value` |Right panel > Styles > 説明のリスト |`<dl>` `<dt>` `<dd>`
 |Admonition |`NOTE: text` |Right panel > Styles > 註記 |`<p class="st-註記">`
 |Listing block |wrap in `----` |(written in the text) |`<pre>`
-|Table column spec |`[cols="1,3"]` |(written in the text) |`<colgroup>`
+|Table column widths, alignment and header row |`[cols="1,^2,>1",options="header"]` (or `%header`). `^` is centered, `>` right |(written in the text) |`<colgroup>`, `text-align`, `<th>`
 |===
 
 A form field that is filled in is written as its text, as ordinary text: a docx with 山田花子 in the field after "申請者:" gives `申請者: 山田花子`.

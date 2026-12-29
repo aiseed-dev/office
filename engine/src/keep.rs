@@ -60,6 +60,8 @@ pub struct SourceKeep {
     /// The format of the file. The text that was kept is written back only to a file of the same
     /// format: a document read from Markdown and saved as AsciiDoc is written anew
     pub from: Option<crate::keep_fine::Dialect>,
+    /// In a file of several documents: what stands between this one and the one before
+    pub before: Option<String>,
     /// The footnotes (Markdown)
     pub notes: Vec<NoteKeep>,
     /// The format the units of the segments were cut for
@@ -299,7 +301,7 @@ impl SourceKeep {
             segs.push(Seg { first, count, text, defs, fine: None, after: String::new(), after_defs: String::new() });
             first += count;
         }
-        SourceKeep { head, head_hash, lead, segs, hashes, crlf, from: Some(from), notes: Vec::new(), dialect: None }
+        SourceKeep { head, head_hash, lead, segs, hashes, crlf, from: Some(from), before: None, notes: Vec::new(), dialect: None }
     }
 
     /// Re-takes the hashes of the blocks: the document was changed on opening (pictures filled in)

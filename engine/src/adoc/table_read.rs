@@ -12,7 +12,7 @@ pub(super) fn parse_table_lines(
     rows_src: &[&str],
     doc: &mut Document,
     fresh_note: &mut usize,
-    col_spec: Option<usize>,
+    attr_line: Option<&TableLine>,
 ) -> Result<Table, String> {
     let Joined { lines, tables } = Joined::read(rows_src, doc, fresh_note);
     let mut cells = Cells { doc, fresh_note, tables, cells: Vec::new() };
@@ -26,9 +26,9 @@ pub(super) fn parse_table_lines(
             all_h = only_h;
         }
     }
-    let ncols = col_spec.filter(|n| *n > 0).unwrap_or(first_row_cols).max(1);
+    let ncols = attr_line.map(|l| l.align.len()).filter(|n| *n > 0).unwrap_or(first_row_cols).max(1);
     Ok(Table {
-        rows: into_rows(cells.cells, ncols),
+        rows: into_rows(cells.cells, ncols, attr_line.map_or(&[], |l| &l.align)),
         // The header row that `write_table` writes with `h|` cells
         header_row: all_h && first_row_cols == ncols,
         ..Default::default()
@@ -79,7 +79,7 @@ impl Joined {
     /// Reads the table that begins here in an `a|` cell, and returns how many lines it has
     fn nested_table(&mut self, rows: &[&str], doc: &mut Document, fresh_note: &mut usize) -> Option<usize> {
         let bare = rows[0].trim();
-        if !is_nested_table_delim(bare) && !bare.starts_with("[cols=") {
+        if !is_nested_table_delim(bare) && !(bare.starts_with('[') && TableLine::read(bare).is_some()) {
             return None;
         }
         let before = self.lines.last_mut().filter(|b| last_cell_is_adoc(&b.text))?;
@@ -351,6 +351,24 @@ fn keep_source(cell: &mut Cellbox, spec: &str, source: &str, ends_line: bool) {
     }
 }
 
+/// A cell with no alignment of its own takes that of its column
+fn stand_as_column(cell: &mut Cellbox, align: Align) {
+    let own = cell.paragraphs.first().and_then(cell_raw).and_then(|r| r.split_once('|')).is_some_and(|(spec, _)| says_align(spec));
+    if align == Align::Left || own {
+        return;
+    }
+    for p in &mut cell.paragraphs {
+        p.align = align;
+    }
+    // The source kept with the cell is for the cell as it stands now
+    let stamp = cell_stamp(&cell.paragraphs);
+    if let Some(raw) = cell.paragraphs.first_mut().and_then(|p| p.raw_adoc.as_mut()) {
+        if let Some((source, _)) = raw.split_once('\u{0}') {
+            *raw = format!("{source}\u{0}{stamp}");
+        }
+    }
+}
+
 /// A cell that goes on in the rows below
 #[derive(Clone, Copy)]
 struct Hanging {
@@ -370,8 +388,9 @@ struct RowInWork {
 }
 
 impl RowInWork {
-    fn push(&mut self, mut c: Cellbox) {
+    fn push(&mut self, mut c: Cellbox, align: &[Align]) {
         let cols = c.span();
+        stand_as_column(&mut c, align.get(self.cols).copied().unwrap_or_default());
         // (the number of rows was put into the indent by `Cells::read_line`)
         let rows = c.paragraphs.first().map_or(0, |p| p.indent);
         for p in &mut c.paragraphs {
@@ -397,7 +416,7 @@ impl RowInWork {
 
 /// Cuts the cells into rows of `ncols` columns. Where the line breaks stand in the source makes
 /// no difference; the columns covered by cells from above are counted too
-fn into_rows(cells: Vec<Cellbox>, ncols: usize) -> Vec<Vec<Cellbox>> {
+fn into_rows(cells: Vec<Cellbox>, ncols: usize, align: &[Align]) -> Vec<Vec<Cellbox>> {
     let mut rows = Vec::new();
     let mut hanging: Vec<Hanging> = Vec::new();
     let mut it = cells.into_iter().peekable();
@@ -407,14 +426,14 @@ fn into_rows(cells: Vec<Cellbox>, ncols: usize) -> Vec<Vec<Cellbox>> {
         for h in hanging {
             while row.cols < h.col {
                 let Some(c) = it.next() else { break };
-                row.push(c);
+                row.push(c, align);
             }
             row.push_continued(h);
         }
         while row.cols < ncols {
             // A cell that is too wide for the rest of the row begins the next one
             let Some(c) = it.next_if(|c| row.cols == 0 || row.cols + c.span() <= ncols) else { break };
-            row.push(c);
+            row.push(c, align);
         }
         if row.cells.is_empty() {
             break;

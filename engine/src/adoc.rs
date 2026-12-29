@@ -38,8 +38,10 @@ use crate::doc::{
 };
 
 mod part;
+mod table_line;
 mod table_read;
 use part::{parse_part, Ledger};
+pub use table_line::TableLine;
 use table_read::parse_table_lines;
 
 // ---- 書き ------------------------------------------------------------------
@@ -473,11 +475,11 @@ fn section_mark(out: &mut String, doc: &Document, geo: &[crate::PageSetup], bi: 
 /// Where the `[page-…]` lines of a text are, without their line ends
 fn page_lines(text: &str) -> Vec<(usize, usize)> {
     let mut marks: Vec<(usize, usize)> = Vec::new();
-    let mut open: Option<String> = None;
+    let mut open: Option<&str> = None;
     for w in crate::keep::line_starts(text).windows(2) {
         let l = text[w[0]..w[1]].trim_end();
-        match &open {
-            Some(d) if l == d || (d == "```" && l.starts_with(d.as_str())) => open = None,
+        match open {
+            Some(d) if closes(d, l) => open = None,
             Some(_) => {}
             None if page_attrs(l).is_some() => marks.push((w[0], w[0] + l.len())),
             None => open = delimiter(l),
@@ -1714,8 +1716,8 @@ fn is_nested_table_delim(t: &str) -> bool {
 /// Reads the table that starts at the first of `lines` (its `[cols=]` line or `!===`): the table
 /// and how many lines it takes. `None` when no whole table starts there
 fn parse_nested_table(lines: &[&str], doc: &mut Document, fresh_note: &mut usize) -> Option<(Table, usize)> {
-    let ratio = cols_of(lines.first()?);
-    let open = usize::from(ratio.is_some());
+    let line = TableLine::read(lines.first()?);
+    let open = usize::from(line.is_some());
     if !is_nested_table_delim(lines.get(open)?.trim()) {
         return None;
     }
@@ -1730,9 +1732,11 @@ fn parse_nested_table(lines: &[&str], doc: &mut Document, fresh_note: &mut usize
     if header {
         rows.remove(1);
     }
-    let mut t = parse_table_lines(&rows[first..], doc, fresh_note, ratio.as_ref().map(Vec::len)).ok()?;
+    let mut t = parse_table_lines(&rows[first..], doc, fresh_note, line.as_ref()).ok()?;
     t.header_row |= header;
-    t.col_ratio = ratio.unwrap_or_default();
+    if let Some(line) = line {
+        line.give_to(&mut t);
+    }
     Some((t, open + n + 2))
 }
 
@@ -1758,27 +1762,14 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             || c.paragraphs.iter().any(|p| p.nested.is_some())
             || c.paragraphs.iter().any(|p| p.runs.iter().any(|r| r.text.contains('\n')))
     });
-    if t.col_ratio.is_empty() && has_many_paras {
-        let cols: usize = t.rows.first().map(|r| r.iter().map(|c| c.span()).sum()).unwrap_or(0);
-        if cols > 0 {
-            out.push_str(&format!("[cols=\"{}\"]\n", vec!["1"; cols].join(",")));
-        }
+    // The attribute line (`[cols="1,3"]`) right before the table
+    let line = table_line::line_of(t, has_many_paras);
+    if !line.is_empty() {
+        out.push_str(&line);
+        out.push('\n');
     }
-    // 桁の割合(`[cols="1,3"]`)。表の直前の行として書く
-    if !t.col_ratio.is_empty() {
-        let numbers: Vec<String> = t
-            .col_ratio
-            .iter()
-            .map(|v| {
-                if (v - v.round()).abs() < 0.001 {
-                    format!("{}", *v as i64)
-                } else {
-                    format!("{v}")
-                }
-            })
-            .collect();
-        out.push_str(&format!("[cols=\"{}\"]\n", numbers.join(",")));
-    }
+    // The alignment that this line gives to the columns: a cell says its own only when it differs
+    let col_align = TableLine::read(&line).map(|l| l.align).unwrap_or_default();
     if let Some(ext) = &t.external {
         out.push_str(&format!("table::{}[{}]\n\n", ext.target, ext.attrs));
         return;
@@ -1823,12 +1814,15 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             if matches!(cell.v_merge, VMerge::Continue) {
                 continue;
             }
+            let of_column = col_align.get(grid_col(row, k)).copied().unwrap_or_default();
             // **読んだ時の原文があり、字がそのままなら原文を返す**(指定も中身も)
             let raw_cell = cell.paragraphs.first().and_then(cell_raw);
             let mut raw_spec: Option<String> = None;
             if let Some((src, stamp)) = raw_cell.and_then(|r| r.split_once('\u{0}')) {
                 raw_spec = src.split_once('|').map(|(sp, _)| sp.to_string());
-                if stamp == cell_stamp(&cell.paragraphs) {
+                // (without a mark of its own the cell stands as its column says)
+                let same_place = says_align(raw_spec.as_deref().unwrap_or("")) || cell_align(cell) == of_column;
+                if same_place && stamp == cell_stamp(&cell.paragraphs) {
                     if wrote {
                         between(out, prev_is_multi, prev_raw, raw_spec.as_deref().unwrap_or(""));
                     }
@@ -1868,7 +1862,10 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
                 VMerge::Start => vspan_of(t, ri, grid_col(row, k)).max(1) as usize,
                 _ => 1,
             };
-            let old = raw_spec.as_deref().map(cell_spec).unwrap_or_default();
+            let mut old = raw_spec.as_deref().map(cell_spec).unwrap_or_default();
+            if !raw_spec.as_deref().is_some_and(says_align) {
+                old.align = of_column;
+            }
             // A cell of several paragraphs is `a|`: a plain cell is laid out as one paragraph
             let style = if many_paras {
                 Some('a')
@@ -1881,7 +1878,7 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             let spec = match raw_spec {
                 // Nothing of it changed: as it was read
                 Some(spec) if old == new => spec,
-                _ => new.text(),
+                _ => new.text(of_column),
             };
             if wrote {
                 between(out, prev_is_multi, prev_raw, &spec);
@@ -3064,8 +3061,8 @@ fn close_mark(open: &str) -> String {
 pub fn parse_many(src: &str) -> Result<Vec<Document>, String> {
     let block = split_docs(src);
     let mut out = Vec::with_capacity(block.len());
-    for s in block {
-        out.push(parse(&s)?);
+    for (a, b) in block {
+        out.push(parse(&src[a..b])?);
     }
     Ok(out)
 }
@@ -3079,20 +3076,10 @@ pub fn parse_many(src: &str) -> Result<Vec<Document>, String> {
 pub fn parse_many_full(src: &str) -> Result<(Vec<Document>, Vec<String>), String> {
     let mut docs = Vec::new();
     let mut ledger: Ledger = std::collections::BTreeMap::new();
-    // Where each document starts in the file, so the lines named in the
-    // errors and the ledger are the file's lines, not the document's
-    let mut from = 0usize;
-    for s in split_docs(src) {
-        let head = s.trim_end_matches('\n');
-        let off = match src.get(from..).and_then(|rest| rest.find(head)) {
-            Some(i) if !head.is_empty() => {
-                let at = from + i;
-                from = at + head.len();
-                src[..at].matches('\n').count()
-            }
-            _ => 0,
-        };
-        let (d, r) = parse_with_ledger(&s).map_err(|e| shift_lines(&e, off))?;
+    for (a, b) in split_docs(src) {
+        // The lines named in the errors and the ledger are the file's lines, not the document's
+        let off = src[..a].matches('\n').count();
+        let (d, r) = parse_with_ledger(&src[a..b]).map_err(|e| shift_lines(&e, off))?;
         docs.push(d);
         for (k, v) in r {
             ledger.entry(k).or_default().extend(v.into_iter().map(|l| l + off));
@@ -3145,15 +3132,28 @@ pub fn write_many_with_notes(docs: &[Document]) -> (String, WriteNotes) {
             out = s;
             break;
         }
-        if !has_heading(d) {
+        let kept = d.keep.as_deref().filter(|k| k.from == Some(crate::keep_fine::Dialect::Adoc)).and_then(|k| Some((k, k.before.as_deref()?)));
+        // (a document that had no title in the file is written without one)
+        if !has_heading(d) && kept.is_none_or(|(k, _)| k.lead > 0) {
             s = format!("= 文書 {}\n{}", i + 1, s);
         }
-        // **`[discrete]` を付けます。** これが無いと本家が「部には節が要る」と
-        // 警告します(2026-08-19 発注者「警告が出ないように考えろ」)
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        // What stood between this document and the one before is written as it was
+        if let Some((_, before)) = kept {
+            out.push_str(before);
+            out.push_str(&s);
+            continue;
+        }
+        // Without `[discrete]` Asciidoctor warns that a part needs a section
+        if i > 0 {
+            out.push('\n');
+        }
         out.push_str(DOC_SEP_MARK);
         out.push('\n');
         out.push_str(s.trim_end());
-        out.push_str("\n\n");
+        out.push_str(if i + 1 == docs.len() { "\n\n" } else { "\n" });
     }
     let notes = WRITING.with(|w| std::mem::take(&mut *w.borrow_mut()).0);
     (out, notes)
@@ -3172,89 +3172,80 @@ fn is_doc_title(l: &str) -> bool {
     l.starts_with("= ") && l.len() > 2
 }
 
-/// 字を文書ごとに切る。
+/// Cuts a text at the titles (`= title`) into its documents: the byte range of each, without the
+/// blank lines around it. What stands between two of them (blank lines, `[discrete]`) belongs to
+/// none.
 ///
-/// **塊の中の `= ` では切りません。** 例のブロック(`====`)や字のまま出すブロック
-/// (`....`)、表(`|===`)の中に `= 題` と書いてあっても、それは中身です。
-fn split_docs(src: &str) -> Vec<String> {
-    let lines: Vec<&str> = src.split('\n').collect();
-    let mut out: Vec<String> = Vec::new();
-    let mut cur = String::new();
-    // いま開いている塊の印(None なら塊の外)
-    let mut opened: Option<String> = None;
+/// A `= ` line in a block (`====`, `....`, `|===`) is part of the block.
+fn split_docs(src: &str) -> Vec<(usize, usize)> {
+    let starts = crate::keep::line_starts(src);
+    let lines: Vec<&str> = starts.windows(2).map(|w| &src[w[0]..w[1]]).collect();
+    // The first and the last line of each document (the last one not included)
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    let mut from = 0;
+    let mut open: Option<&str> = None;
     let mut saw_title = false;
-    // 直前の行が `[discrete]` の切れ目だったか(次の題行で二重に切らないため)
-    let mut split_by_mark = false;
-    let mut i = 0usize;
-    while i < lines.len() {
-        let line = lines[i];
-        let t = line.trim_end();
-        let content = t.trim();
-        match &opened {
-            Some(mark) => {
-                if is_delim(content, mark) {
-                    opened = None;
-                }
+    // The title on this line was announced by the mark above it
+    let mut marked = false;
+    for (i, line) in lines.iter().enumerate() {
+        let l = line.trim_end();
+        if let Some(mark) = open {
+            if closes(mark, l.trim()) {
+                open = None;
             }
-            None => {
-                if is_table_delim(content) || content == "____" {
-                    opened = Some(if content == "____" { "____".to_string() } else { "|===".to_string() });
-                } else if let Some((mark, _)) = DELIMITED.iter().find(|(d, _)| is_delim(content, d)) {
-                    opened = Some((*mark).to_string());
-                } else if content == DOC_SEP_MARK && next_is_title(&lines, i) {
-                    // **切れ目の印。** 印そのものは持ち越しません。
-                    //
-                    // **前置きだけの塊は文書にしません**(2026-08-24)。
-                    // `:doctype: book` を頭に置いた形([`write_many`] が書く形)
-                    // では、1つ目の `[discrete]` より前が属性だけになります。
-                    // そこで切ると、*中身の無い節が1つ増えます* — 節タブが
-                    // 1つ余分に出る形で、実際に踏みました
-                    if saw_title && !cur.trim().is_empty() {
-                        out.push(std::mem::take(&mut cur));
-                    }
-                    if !saw_title {
-                        // **前置き(属性だけの塊)は捨てます**(2026-08-24)。
-                        // `:doctype: book` は書き手が付ける物なので、読み手が
-                        // 抱えると2つの困り事になります — 中身の無い節が1つ
-                        // 増えるか、1枚目の `= 題` が1行目に来なくなって
-                        // *題が本文の字に落ちます*(実際に踏みました)
-                        cur.clear();
-                    }
-                    saw_title = true;
-                    // **次の行の題で、もう一度切らせません。** 印で切った直後に
-                    // 題の枝がまた切ると、*前置きだけの塊が1つ増えます*
-                    split_by_mark = true;
-                    i += 1;
-                    continue;
-                } else if is_doc_title(t) {
-                    // 印の無い `= 題` でも切ります(手で書いたファイル)。
-                    // **2枚目からが切れ目** — 1枚目の題より前は属性です
-                    if saw_title && !split_by_mark {
-                        out.push(std::mem::take(&mut cur));
-                    }
-                    saw_title = true;
-                    split_by_mark = false;
-                }
+        } else if let Some(mark) = delimiter(l.trim()) {
+            open = Some(mark);
+        } else if l.trim() == DOC_SEP_MARK && next_is_title(&lines, i) {
+            // Attributes alone before the first title (`:doctype: book`) are no document
+            let head_only = !saw_title && lines[from..i].iter().all(|l| l.trim().is_empty() || is_attr_entry(l.trim_end()) || l.starts_with("//"));
+            if !head_only {
+                found.push((from, i));
             }
-        }
-        cur.push_str(line);
-        cur.push('\n');
-        i += 1;
-    }
-    out.push(cur);
-    // 中身の無い塊(末尾の空行だけ)は文書として数えません
-    out.retain(|s| !s.trim().is_empty());
-    // **頭の空行を落とします。** `= 題` が1行目に来ないと、読み手が
-    // 文書の題として取らず、字のまま本文に落ちます
-    for s in out.iter_mut() {
-        while s.starts_with('\n') {
-            s.remove(0);
+            from = i + 1;
+            saw_title = true;
+            marked = true;
+        } else if is_doc_title(l) {
+            // From the second title on: what stands before the first one is its attributes
+            if saw_title && !marked {
+                found.push((from, i));
+                from = i;
+            }
+            saw_title = true;
+            marked = false;
         }
     }
-    if out.is_empty() {
-        out.push(String::new());
+    found.push((from, lines.len()));
+    let text = |i: &usize| !lines[*i].trim_matches([' ', '\t', '\r', '\n']).is_empty();
+    let mut out: Vec<(usize, usize)> = found
+        .into_iter()
+        .filter_map(|(a, b)| Some((starts[(a..b).find(text)?], starts[(a..b).rev().find(text)? + 1])))
+        .collect();
+    match out.last_mut() {
+        // (the blank lines at the end of the file stay with the last document)
+        Some(last) => last.1 = src.len(),
+        None => out.push((0, src.len())),
     }
     out
+}
+
+/// [`keep_source`] for the documents that [`parse_many_full`] read from the file `raw`, with what
+/// stands between them
+pub fn keep_sources(docs: &mut [Document], raw: &str) {
+    if let [doc] = docs {
+        return keep_source(doc, raw);
+    }
+    let parts = split_docs(raw);
+    if parts.len() != docs.len() {
+        return;
+    }
+    let mut end = 0;
+    for (doc, (a, b)) in docs.iter_mut().zip(parts) {
+        keep_source(doc, &raw[a..b]);
+        if let Some(k) = doc.keep.as_mut() {
+            std::sync::Arc::make_mut(k).before = Some(raw[end..a].to_string());
+        }
+        end = b;
+    }
 }
 
 /// 覚え書きの行の次(覚え書きは飛ばす)が `= 題` か `:名前: 値` か
@@ -3334,8 +3325,10 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
     let want: Vec<u64> = crate::keep::hashes(&doc.blocks[lead.min(doc.blocks.len())..]);
     let body_start = if first == 1 { cuts[0].1 } else { 0 };
     let mut spans: Vec<(usize, String, String)> = Vec::new();
-    // Where the span before starts
-    let mut prev_at = None;
+    // The text before a chunk, and how many blocks it made: the head, then the span before
+    let head_before = (lead, head.clone(), String::new());
+    // Where it starts
+    let mut prev_at = has_head.then_some(0);
     // The footnotes before the text that is read, and before the span before it
     let (mut notes, mut prev_notes) = (0, 0);
     let pages = PagesOf::new(raw);
@@ -3346,7 +3339,7 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
         let mut done = false;
         for span in 1..=MAX_JOIN.min(cuts.len() - i) {
             let (a, b) = (cuts[i].0, cuts[i + span - 1].1);
-            let found = chunk_hashes(raw, a, b, (prev_at, prev_notes), spans.last(), (&pages, notes), &norm).into_iter().find(|(hs, _)| at + hs.len() <= want.len() && want[at..at + hs.len()] == hs[..]);
+            let found = chunk_hashes(raw, a, b, (prev_at, prev_notes), spans.last().or(has_head.then_some(&head_before)), (&pages, notes, lead), &norm).into_iter().find(|(hs, _)| at + hs.len() <= want.len() && want[at..at + hs.len()] == hs[..]);
             // A chunk without blocks (`<<<`, an anchor) says something about the next one
             if let Some((hs, n)) = found.filter(|(hs, _)| !hs.is_empty() || i + span == cuts.len()) {
                 // The first chunk of the body takes the blank lines before it
@@ -3364,7 +3357,7 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
             // The rest as one piece, if it reads the same as a whole
             let a = cuts[i].0;
             let from = if spans.is_empty() { body_start.min(a) } else { a };
-            let rest = chunk_hashes(raw, a, raw.len(), (prev_at, prev_notes), spans.last(), (&pages, notes), &norm).into_iter().find(|(hs, _)| at + hs.len() == want.len() && want[at..] == hs[..]);
+            let rest = chunk_hashes(raw, a, raw.len(), (prev_at, prev_notes), spans.last().or(has_head.then_some(&head_before)), (&pages, notes, lead), &norm).into_iter().find(|(hs, _)| at + hs.len() == want.len() && want[at..] == hs[..]);
             let Some((hs, _)) = rest else { return };
             spans.push((hs.len(), raw[from..].to_string(), String::new()));
             at += hs.len();
@@ -3389,12 +3382,12 @@ impl PagesOf {
         let starts = crate::keep::line_starts(raw);
         let mut now: Vec<(String, String)> = Vec::new();
         let mut out = Vec::new();
-        let mut open: Option<String> = None;
+        let mut open: Option<&str> = None;
         let mut in_head = true;
         for w in starts.windows(2) {
             let l = raw[w[0]..w[1]].trim_end();
-            if let Some(d) = &open {
-                if l == d || (d == "```" && l.starts_with(d.as_str())) {
+            if let Some(d) = open {
+                if closes(d, l) {
                     open = None;
                 }
                 continue;
@@ -3434,30 +3427,41 @@ impl PagesOf {
     }
 }
 
+/// The title that stands before a chunk that is read alone
+const CHUNK_TITLE: &str = "= t\n";
+
 /// The hashes of the blocks of the text `raw[a..b]`, as they may be read: after the span before
 /// it (a block reads differently alone than after another one: a line that keeps the blank
 /// lines before it), and alone. With each, how many footnotes there are up to its end.
+/// `lead` is 1 when the document has a title: a second `= ` line is text then, so a title stands
+/// before the chunk that is read
 fn chunk_hashes(
     raw: &str,
     a: usize,
     b: usize,
     (prev_at, prev_notes): (Option<usize>, usize),
     prev: Option<&(usize, String, String)>,
-    (pages, notes): (&PagesOf, usize),
+    (pages, notes, lead): (&PagesOf, usize, usize),
     norm: &dyn Fn(&str) -> String,
 ) -> Vec<(Vec<u64>, usize)> {
     let mut out = Vec::new();
     if let (Some((count, text, _)), Some(at)) = (prev, prev_at) {
         let page = pages.at(at);
-        let end = if page.is_empty() { "" } else { "\n" };
-        if let Ok((d, _)) = parse_part(&format!("{page}{end}{}{}", norm(text), norm(&raw[a..b])), prev_notes) {
-            if d.blocks.len() >= *count {
-                out.push((crate::keep::hashes(&d.blocks[*count..]), prev_notes + d.footnotes.len()));
+        // (at 0 the text before is the head itself)
+        let title = if lead == 1 && at > 0 { CHUNK_TITLE } else { "" };
+        let end = if page.is_empty() && title.is_empty() { "" } else { "\n" };
+        let from = count + usize::from(!title.is_empty());
+        if let Ok((d, _)) = parse_part(&format!("{title}{page}{end}{}{}", norm(text), norm(&raw[a..b])), prev_notes) {
+            if d.blocks.len() >= from {
+                out.push((crate::keep::hashes(&d.blocks[from..]), prev_notes + d.footnotes.len()));
             }
         }
     }
-    if let Ok((d, _)) = parse_part(&format!("{}{}", before_chunk(raw, a, pages.at(a)), norm(&raw[a..b])), notes) {
-        out.push((crate::keep::hashes(&d.blocks), notes + d.footnotes.len()));
+    let title = if lead == 1 { CHUNK_TITLE } else { "" };
+    if let Ok((d, _)) = parse_part(&format!("{title}{}{}", before_chunk(raw, a, pages.at(a)), norm(&raw[a..b])), notes) {
+        if d.blocks.len() >= lead {
+            out.push((crate::keep::hashes(&d.blocks[lead..]), notes + d.footnotes.len()));
+        }
     }
     out
 }
@@ -3514,13 +3518,15 @@ fn chunk_ranges(raw: &str) -> Vec<(usize, usize)> {
     let starts = crate::keep::line_starts(raw);
     let n = starts.len().saturating_sub(1);
     let mut out = Vec::new();
-    let mut open: Option<String> = None;
+    let mut open: Option<&str> = None;
     let (mut start, mut has_text, mut in_tail) = (0usize, false, false);
-    let mut prev_blank = true;
+    // The line before is a heading by the marks on this one
+    let mut under = false;
     for k in 0..n {
         let (a, b) = (starts[k], starts[k + 1]);
         // A full-width space is a letter, for the reader too
-        let t = raw[a..b].trim_end_matches([' ', '\t', '\r', '\n']);
+        let line = |a: usize, b: usize| raw[a..b].trim_end_matches([' ', '\t', '\r', '\n']);
+        let t = line(a, b);
         let blank = t.is_empty();
         if open.is_none() && !blank && has_text && in_tail {
             out.push((start, a));
@@ -3535,23 +3541,16 @@ fn chunk_ranges(raw: &str) -> Vec<(usize, usize)> {
         } else {
             has_text = true;
             in_tail = false;
-            match &open {
-                Some(d) => {
-                    let closes = if d == "```" { t.starts_with("```") } else { t == d };
-                    if closes {
-                        open = None;
-                    }
-                }
+            match open {
+                Some(d) if closes(d, t) => open = None,
+                Some(_) => {}
+                None if under => under = false,
                 None => {
-                    // A line of marks right under a line of text is the underline of a heading
-                    let under_text = !prev_blank && !raw[starts[k.saturating_sub(1)]..a].trim_start().starts_with(['[', '.']);
-                    if let Some(d) = delimiter(t).filter(|_| !under_text) {
-                        open = Some(d);
-                    }
+                    under = k + 1 < n && underlined(t, line(b, starts[k + 2])).is_some();
+                    open = delimiter(t).filter(|_| !under);
                 }
             }
         }
-        prev_blank = blank;
     }
     if start < raw.len() {
         out.push((start, raw.len()));
@@ -3559,22 +3558,34 @@ fn chunk_ranges(raw: &str) -> Vec<(usize, usize)> {
     out
 }
 
-/// The line that closes a block opened by `t`, when `t` opens one
-fn delimiter(t: &str) -> Option<String> {
-    let c = t.chars().next()?;
-    if t.starts_with("```") {
-        return Some("```".to_string());
+/// The line that closes a block opened by `l`, when `l` opens one
+fn delimiter(l: &str) -> Option<&str> {
+    let opens = is_table_delim(l) || l == "____" || DELIMITED.iter().any(|(d, _)| is_delim(l, d));
+    opens.then(|| if l.starts_with("```") { "```" } else { l })
+}
+
+/// A block closes with the same line that opened it (same length too): `~~~~~~` inside `~~~~` is
+/// content. Only the marks of a table may differ in length
+fn closes(open: &str, l: &str) -> bool {
+    l == open || is_table_delim(open) && is_table_delim(l)
+}
+
+/// The level of the heading that the line `l` is by the line of marks under it
+fn underlined(l: &str, under: &str) -> Option<usize> {
+    let c = under.chars().next()?;
+    let level = "=-~^+".find(c).filter(|_| under.chars().all(|x| x == c))?;
+    let (a, b) = (l.chars().count() as i64, under.chars().count() as i64);
+    if b < 2 || (a - b).abs() > 1 {
+        return None;
     }
-    if t.starts_with("|===") {
-        return Some("|===".to_string());
-    }
-    if t == "--" {
-        return Some(t.to_string());
-    }
-    if "-.=*_+/".contains(c) && t.len() >= 4 && t.chars().all(|x| x == c) {
-        return Some(t.to_string());
-    }
-    None
+    // A line without letters or digits (`!@#$`) is not a heading, as
+    // in Asciidoctor
+    let candidate = !l.is_empty()
+        && l.chars().any(|c| c.is_alphanumeric())
+        && heading_of(l).is_none()
+        && !l.starts_with(['[', ':', '<', '|', '.', '*', '-', '+', '/', '=', '~', '^', ' ', '\t'])
+        && !is_labelled(l);
+    candidate.then_some(level)
 }
 
 /// The ledger as text. The first line it is on goes with each kind, so
@@ -3619,9 +3630,7 @@ fn setext_to_atx(src: &str) -> (String, Vec<usize>) {
     while i < lines.len() {
         let l = lines[i].trim_end();
         if let Some(mark) = open {
-            // A block closes with the same line that opened it (same length
-            // too). `~~~~~~` inside `~~~~` is content
-            if l == mark {
+            if closes(mark, l) {
                 open = None;
             }
             out.push_str(lines[i]);
@@ -3630,26 +3639,7 @@ fn setext_to_atx(src: &str) -> (String, Vec<usize>) {
             i += 1;
             continue;
         }
-        let underline = lines.get(i + 1).map(|n| n.trim_end()).and_then(|n| {
-            let c = n.chars().next()?;
-            if !"=-~^+".contains(c) || !n.chars().all(|x| x == c) {
-                return None;
-            }
-            let (a, b) = (l.chars().count() as i64, n.chars().count() as i64);
-            if b < 2 || (a - b).abs() > 1 {
-                return None;
-            }
-            Some(c)
-        });
-        // A line without letters or digits (`!@#$`) is not a heading, as
-        // in Asciidoctor
-        let candidate = !l.is_empty()
-            && l.chars().any(|c| c.is_alphanumeric())
-            && heading_of(l).is_none()
-            && !l.starts_with(['[', ':', '<', '|', '.', '*', '-', '+', '/', '=', '~', '^', ' ', '\t'])
-            && !is_labelled(l);
-        if let (Some(c), true) = (underline, candidate) {
-            let level = "=-~^+".find(c).unwrap_or(0);
+        if let Some(level) = lines.get(i + 1).and_then(|n| underlined(l, n.trim_end())) {
             out.push_str(&"=".repeat(level + 1));
             out.push(' ');
             out.push_str(l);
@@ -3658,11 +3648,7 @@ fn setext_to_atx(src: &str) -> (String, Vec<usize>) {
             i += 2;
             continue;
         }
-        if is_table_delim(l) || l == "____" {
-            open = Some(l);
-        } else if DELIMITED.iter().any(|(d, _)| is_delim(l, d)) {
-            open = Some(if l.starts_with("```") { "```" } else { l });
-        }
+        open = delimiter(l);
         out.push_str(lines[i]);
         out.push('\n');
         map.push(i + 1);
@@ -3682,32 +3668,6 @@ fn heading_of(l: &str) -> Option<(u8, &str)> {
         }
     }
     None
-}
-
-/// `[cols="1,3"]` の行から桁の割合を読む。読めなければ `None`。
-///
-/// 本家には `cols="1,2,3"`(比)のほかに `cols="3*"`(同じ幅を3つ)や
-/// `cols="<,^,>"`(揃え)もあります。**うちが読むのは比だけ**で、それ以外の
-/// 指定が混じっていたら手を出しません(半分だけ効かせると、書いた人は
-/// 何が効いたのか分からなくなります)
-fn cols_of(line: &str) -> Option<Vec<f32>> {
-    let inner = line.trim().strip_prefix('[')?.strip_suffix(']')?;
-    let v = inner.trim().strip_prefix("cols=")?.trim();
-    let v = v.strip_prefix('"').and_then(|s| s.strip_suffix('"')).unwrap_or(v);
-    // `3*` は「同じ幅を3つ」. AsciiDoc sets no limit; a sheet can have as
-    // many columns as Excel (16384), and the writer says them all
-    if let Some(n) = v.strip_suffix('*').and_then(|s| s.trim().parse::<usize>().ok()) {
-        return (1..=MAX_COLS).contains(&n).then(|| vec![1.0; n]);
-    }
-    let mut out = Vec::new();
-    for part in v.split(',') {
-        let p = part.trim();
-        if p.is_empty() {
-            return None;
-        }
-        out.push(p.parse::<f32>().ok().filter(|x| *x > 0.0)?);
-    }
-    (!out.is_empty() && out.len() <= MAX_COLS).then_some(out)
 }
 
 /// The most columns a `[cols=]` line is read with: Excel's (XFD)
@@ -3852,7 +3812,8 @@ struct CellSpec {
 }
 
 impl CellSpec {
-    fn text(&self) -> String {
+    /// The specifier for a cell of a column whose cells stand as `of_column` says
+    fn text(&self, of_column: Align) -> String {
         let span = match (self.cols, self.rows) {
             (1, 1) => String::new(),
             (1, r) => format!(".{r}+"),
@@ -3860,9 +3821,10 @@ impl CellSpec {
             (c, r) => format!("{c}.{r}+"),
         };
         let align = match self.align {
+            a if a == of_column => "",
             Align::Center => "^",
             Align::Right => ">",
-            _ => "",
+            _ => "<",
         };
         format!("{span}{align}{}{}", self.vertical, self.style.map(String::from).unwrap_or_default())
     }
@@ -3907,6 +3869,13 @@ fn cell_spec(spec: &str) -> CellSpec {
         }
     }
     out
+}
+
+/// The specifier says how the cell stands from left to right (`<`, `^`, `>`; with a dot before
+/// it the mark is for up and down)
+fn says_align(spec: &str) -> bool {
+    let c = spec.as_bytes();
+    (0..c.len()).any(|i| matches!(c[i], b'<' | b'^' | b'>') && (i == 0 || c[i - 1] != b'.'))
 }
 
 /// The alignment that the specifier of a cell can say: its paragraphs all stand in the middle
@@ -4087,6 +4056,85 @@ mod tests {
         let doc = parse(src).expect(src);
         let back = write(&doc);
         assert_eq!(back, src, "往復で崩れた");
+    }
+
+    /// The source is kept (a save writes what was read) also for a line of attributes right after
+    /// the head, for a block that goes on with the item of a list (`+`), and for a block right
+    /// under a line of text. Each of these had the whole file written anew
+    #[test]
+    fn the_source_is_kept_around_blocks() {
+        let odd = "二つの文。\n 二行目。\n\n\n*  項目\n";
+        for src in [
+            "= 題\n\n[NOTE]\n====\n一つ目。\n\n二つ目。\n====\n\n",
+            "= 題\n:x: 1\n\n\n[[a]]\n.名前\n----\na\n\nb\n----\n\n",
+            "\n\n[source]\n----\na\n----\n\n",
+            "= 題\n\n* 項目\n+\n....\n[a.\"b\"]\n\n[c]\n....\n* 次\n\n",
+            "= 題\n\nこの文のすぐ下のブロック。\n----\n[a]\n\n\n[b]\n----\n\n",
+            "= 題\n\nHeading\n-------\n\ntext\n\nNot one\n----------\n[a]\n\n[b]\n----------\n\n",
+            "= 題\n\n文\n\n= 二つ目の題\n\n次\n\n[NOTE]\n= 三つ目\n\n",
+            "= 題\n\n|=====\n|a\n\n\n|b\n|===\n\n",
+        ] {
+            let src = format!("{src}{odd}");
+            let mut doc = parse(&src).unwrap();
+            keep_source(&mut doc, &src);
+            assert!(doc.keep.is_some(), "not kept:\n{src}");
+            assert_eq!(write(&doc), src);
+        }
+    }
+
+    /// The line before a table gives the widths, the alignment of the columns and the header row
+    /// also when it says more than widths. Before, such a line was kept but did not act
+    #[test]
+    fn a_table_line_with_options_and_alignment_acts() {
+        let first = |src: &str| parse(src).unwrap().tables().next().unwrap().clone();
+        let t = first("[cols=\"1,^5,>2\",options=\"header\"]\n|===\n|a |b |c\n|d >|e <|f\n|===\n");
+        assert_eq!(t.col_ratio, [1.0, 5.0, 2.0]);
+        assert!(t.header_row);
+        let stands: Vec<Align> = t.rows.iter().flatten().map(|c| c.paragraphs[0].align).collect();
+        use Align::{Center, Left, Right};
+        assert_eq!(stands, [Left, Center, Right, Left, Right, Left]);
+        // The columns under a cell that goes down are counted
+        let t = first("[cols=\"1,^1,>1\"]\n|===\n.2+|a |b |c\n|d |e\n|===\n");
+        assert_eq!(t.rows[1].iter().map(|c| c.paragraphs.first().map(|p| p.align)).collect::<Vec<_>>()[1..], [Some(Center), Some(Right)]);
+        // `%noheader` is stronger than the empty line after the first row
+        assert!(!first("[%noheader]\n|===\n|a |b\n\n|c |d\n|===\n").header_row);
+        // The number of the columns is known when each cell stands on its own line
+        assert_eq!(first("[%header,cols=\"~,>~\"]\n|===\n|a\n|b\n|c\n|d\n|===\n").rows.len(), 2);
+    }
+
+    /// A table with such a line is written back as it was, and an edit changes no more than its part
+    #[test]
+    fn a_table_line_is_written_back_as_it_was() {
+        let src = "[cols=\"1,^5,>2\",options=\"header\",width=80%]\n|===\n|a |b |c\n|d >|e <|f\n\n|g\n|h\n|i\n|===\n";
+        let mut doc = parse(src).unwrap();
+        assert_eq!(write(&doc), src);
+        let table = |doc: &mut Document, f: &dyn Fn(&mut Table)| match &mut doc.blocks[0] {
+            Block::Table(t) => f(t),
+            _ => panic!("no table"),
+        };
+        table(&mut doc, &|t| t.rows[1][1].paragraphs[0].runs[0].text = "E".into());
+        let out = write(&doc);
+        assert!(out.starts_with("[cols=\"1,^5,>2\",options=\"header\",width=80%]\n|===\n|a |b |c\n"), "{out}");
+        assert!(out.contains("|d >|E <|f\n") && !out.contains("^|"), "{out}");
+        assert_eq!(parse(&out).unwrap().tables().next().unwrap().rows[2][2].paragraphs[0].align, Align::Right);
+        // A cell put at the left in a centred column says so
+        table(&mut doc, &|t| t.rows[0][1].paragraphs[0].align = Align::Left);
+        assert!(write(&doc).contains("|a <|b |c\n"), "{}", write(&doc));
+        table(&mut doc, &|t| t.col_ratio = vec![20.0, 30.0, 50.0]);
+        assert!(write(&doc).starts_with("[cols=\"20,^30,>50\",options=\"header\",width=80%]\n"), "{}", write(&doc));
+        // With a column less the line has widths only, and the cells say how they stand
+        table(&mut doc, &|t| {
+            t.rows.iter_mut().for_each(|r| {
+                r.remove(0);
+            });
+            t.col_ratio.remove(0);
+        });
+        let out = write(&doc);
+        assert!(out.starts_with("[cols=\"30,50\",options=\"header\",width=80%]\n"), "{out}");
+        let t = parse(&out).unwrap().tables().next().unwrap().clone();
+        let stands: Vec<Align> = t.rows.iter().flatten().map(|c| c.paragraphs[0].align).collect();
+        use Align::{Center, Left, Right};
+        assert_eq!(stands, [Left, Right, Right, Left, Center, Right], "{out}");
     }
 
     /// A table in a cell is written with `!===`, as AsciiDoc does, and reads back; before it was

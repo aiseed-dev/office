@@ -2971,6 +2971,10 @@ pub struct Table {
     /// ([`crate::theme::compose_page`])に `col_mm` へ直します。
     /// docx から読んだ表は mm を持っているので、こちらは空です
     pub col_ratio: Vec<f32>,
+    /// The attribute line that stood before the table in an AsciiDoc file
+    /// (`[%header,cols="1,^3",width=50%]`). It is written back as it was while `col_ratio`,
+    /// `header_row` and the number of columns are what it says
+    pub adoc_line: Option<crate::adoc::TableLine>,
     /// 表のスタイルの**名前だけ**(docx の `w:tblStyle w:val`)。
     /// 定義(styles.xml)は持たない主義のまま — 名前を運んで返すだけ。
     /// 読めた名前を書きで落とすと様式が崩れるので、往復のために持つ

@@ -134,6 +134,7 @@ pub fn content_hashes(blocks: &[Block]) -> Vec<u64> {
         .map(|b| match b {
             Block::Table(t) => {
                 let mut t = t.clone();
+                t.adoc_line = None;
                 for c in t.rows.iter_mut().flatten() {
                     for p in c.paragraphs.iter_mut() {
                         p.raw_adoc = None;

@@ -3821,6 +3821,29 @@ mod bundles_the_invoices {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A file with several titles (a change log) that is opened, looked through and saved has the
+    /// bytes it had
+    #[gpui::test]
+    fn a_file_with_several_titles_is_saved_as_it_was(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("jo-many4-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("log.adoc");
+        let src = "= Log 2\n:x: 1\n\n[%header,cols=\"1,^2\"]\n|===\n|a\n|b\n\n|c\n|d\n|===\n\n\n= Log 1\n\n* one\n  goes on\n*  two\n";
+        std::fs::write(&p, src).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            this.open(p.clone());
+            assert_eq!(this.doc_count(), 2);
+            this.show_doc(1);
+            this.save_adoc_to(&p).expect("save");
+            assert_eq!(std::fs::read_to_string(&p).unwrap(), src);
+            this.show_doc(0);
+            this.save_adoc_to(&p).expect("save");
+            assert_eq!(std::fs::read_to_string(&p).unwrap(), src);
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// **保存すると3枚とも残る。** 見ていない文書を落とさない
     #[gpui::test]
     fn saving_keeps_all_three_files(cx: &mut gpui::TestAppContext) {
