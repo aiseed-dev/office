@@ -175,6 +175,8 @@ mod skiphidden_tests;
 #[cfg(test)]
 mod objects_saved_tests;
 #[cfg(test)]
+mod sheetstate_tests;
+#[cfg(test)]
 mod cellstyle_tests;
 #[cfg(test)]
 mod adoc_picture_tests;

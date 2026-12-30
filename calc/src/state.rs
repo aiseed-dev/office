@@ -1031,14 +1031,25 @@ impl Calc {
     /// 見えない場所で表が変わるのは事故のもと)。
     pub(crate) fn show_sheet(&mut self, idx: usize) {
         if idx != self.active && idx < self.book.sheets.len() {
-            self.remember_ui();
-            self.sync_filter_rows();
-            self.active = idx;
-            self.restore_ui();
-            self.anchor = None;
-            self.filter_panel = None;
-            self.load_filter_with(true);
+            self.leave_sheet();
+            self.arrive_on_sheet(idx);
         }
+    }
+
+    /// Keeps what the screen holds of the shown sheet (cursor, scroll, frozen panes, filter),
+    /// before another sheet is shown or the list of sheets changes
+    pub(crate) fn leave_sheet(&mut self) {
+        self.remember_ui();
+        self.sync_filter_rows();
+    }
+
+    /// Shows a sheet with what was kept of it. The sheet before has been left ([`Self::leave_sheet`])
+    pub(crate) fn arrive_on_sheet(&mut self, idx: usize) {
+        self.active = idx;
+        self.restore_ui();
+        self.anchor = None;
+        self.filter_panel = None;
+        self.load_filter_with(true);
     }
 
     /// Goes to a cell, also on another sheet, and shows it; `far` is the other end of a range.

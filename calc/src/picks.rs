@@ -3261,25 +3261,16 @@ impl Calc {
         self.open_combo("value", plain(vals), at, &cur);
     }
 
-    /// シートを切り替える。いまの編集を確定し、場所はシートごとに覚えている。
-    /// 絞り込みは解く(別のシートの列で絞ったままは意味を持たない)。
+    /// Goes to another sheet, as a click on its tab does: what is being typed is entered, and each
+    /// sheet has its own place, frozen panes and filter
     pub(crate) fn switch_sheet(&mut self, i: usize) {
         if i >= self.book.sheets.len() || i == self.active {
             return;
         }
         if !self.commit() {
-            return; // 入力規則で戻された。切り替えると打った文字が消える
+            return; // the entry is refused by data validation and stays
         }
-        self.remember_ui();
-        // The filter of the sheet that is left goes to the model, and the new sheet's own
-        // filter (and the filter buttons of its table) comes from it, as when a sheet is shown
-        // for an undo
-        self.sync_filter_rows();
-        self.active = i;
-        self.restore_ui();
-        self.anchor = None;
-        self.filter_panel = None;
-        self.load_filter_with(true);
+        self.show_sheet(i);
         self.sync_input();
         self.status = ui::tf!("sheet", self.sheet().name).into();
     }
@@ -3480,7 +3471,7 @@ impl Calc {
         if !self.commit() {
             return Err(ui::t!("what_typing_rejected_validation").to_string());
         }
-        self.remember_ui();
+        self.leave_sheet();
         self.checkpoint_layout();
         let name = self.book.sheets[t].name.clone();
         self.book.remove_sheet(t);
@@ -3500,7 +3491,7 @@ impl Calc {
             }
         }
         self.sheets_changed();
-        self.restore_ui();
+        self.arrive_on_sheet(self.active);
         self.sync_input();
         // The formulas that read the sheet are errors now, on whichever sheet they are
         crate::recalc_all(&mut self.book);
@@ -3536,7 +3527,7 @@ impl Calc {
         if !self.commit() {
             return Err(ui::t!("what_typing_rejected_validation").to_string());
         }
-        self.remember_ui();
+        self.leave_sheet();
         self.checkpoint_layout();
         let mut copy = self.book.copy_of_sheet(t, &new_name);
         copy.hidden = false;
@@ -3550,8 +3541,7 @@ impl Calc {
             }
         }
         self.sheets_changed();
-        self.active = t + 1;
-        self.restore_ui();
+        self.arrive_on_sheet(t + 1);
         self.sync_input();
         recalc_book(&mut self.book, self.active);
         Ok(new_name)
@@ -3569,13 +3559,12 @@ impl Calc {
         {
             return Err(ui::t!("last_sheet_cant_hidden").to_string());
         }
-        self.remember_ui();
+        self.leave_sheet();
         self.checkpoint_layout();
         self.book.sheets[t].hidden = hidden;
         if hidden && self.active == t {
             if let Some(i) = self.book.sheets.iter().position(|s| !s.hidden) {
-                self.active = i;
-                self.restore_ui();
+                self.arrive_on_sheet(i);
                 self.sync_input();
             }
         }
@@ -3590,7 +3579,7 @@ impl Calc {
             self.sheet_menu_at = None;
             return;
         }
-        self.remember_ui(); // sheet_ui をシート数まで育てておく(挿し外しの前提)
+        self.leave_sheet(); // also makes `sheet_ui` as long as the list of sheets
         // 構造を守っている間は、構成を変える項目を断る(隠す・戻す・色は通す)
         if matches!(v, "insert" | "delete" | "rename" | "duplicate" | "move_left" | "move_right")
             && self.structure_locked()
@@ -3612,8 +3601,7 @@ impl Calc {
                     }
                 }
                 self.sheets_changed();
-                self.active = t;
-                self.restore_ui();
+                self.arrive_on_sheet(t);
                 self.sync_input();
                 self.status = ui::tf!("inserted_sheet", name).into();
             }

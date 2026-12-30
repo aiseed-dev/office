@@ -138,15 +138,11 @@ impl Calc {
         };
     }
 
-    /// 見張りの札を押したときに、そのセルへ飛ぶ
+    /// A press on a watched cell in the list goes to it
     pub(crate) fn watch_goto(&mut self, si: usize, p: Pos) {
-        self.commit();
-        self.active = si.min(self.book.sheets.len().saturating_sub(1));
-        self.cursor = p;
-        self.anchor = None;
-        self.follow();
-        self.sync_input();
-        self.status = ui::tf!("moved", p.a1()).into();
+        if self.go_to_cell(si.min(self.book.sheets.len().saturating_sub(1)), p, None) {
+            self.status = ui::tf!("moved", p.a1()).into();
+        }
     }
 
     /// カーソルが見える位置まで窓を動かす。
