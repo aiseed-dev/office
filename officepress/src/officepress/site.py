@@ -2312,11 +2312,12 @@ def _inside(folder: str, rel: str) -> str | None:
     return path if os.path.realpath(path).startswith(top.rstrip(os.sep) + os.sep) else None
 
 
-def _write(out_dir: str, files: dict, report: Report):
+def _write(out_dir: str, files: dict, report: Report, manifest: str | None = None):
     """Writes the files; removes the files of the earlier build that this one did not
-    write. Files that the build never wrote are left alone."""
+    write. Files that the build never wrote are left alone. `manifest`: where the list of the
+    files is kept, when it must not be in the folder."""
     os.makedirs(out_dir, exist_ok=True)
-    manifest = os.path.join(out_dir, MANIFEST)
+    manifest = manifest or os.path.join(out_dir, MANIFEST)
     old = []
     if os.path.isfile(manifest):
         with open(manifest, "r", encoding="utf-8") as f:

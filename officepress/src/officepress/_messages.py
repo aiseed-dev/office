@@ -108,6 +108,8 @@ MESSAGES = {
     "The server could not publish: {}": "サーバーで公開できませんでした: {0}",
     "The site could not be published: {}": "サイトを公開できませんでした: {0}",
     "Published": "公開しました",
+    "Written": "書き出しました",
+    "The site could not be written: {}": "サイトを書き出せませんでした: {0}",
     "サイト.toml: a site of one person (使い方 = \"個人\") is published to cloudflare (公開先)":
         "サイト.toml: 個人のサイト(使い方 = \"個人\")の「公開先」は、cloudflare にしてください",
     "サイト.toml: 公開先 '{}' is not known (use folder or cloudflare)":
@@ -141,6 +143,8 @@ MESSAGES = {
     "{} is a different repository ({})": "{0} には、別のサイト({1})があります",
     "{} is another repository (not a site of one person)": "{0} には、個人のサイトではない別の git リポジトリーがあります",
     "{} is not empty": "{0} は空ではありません",
+    "the address is https:// and the name of the site": "アドレスは、https://hanako-blog.pages.dev/ のように入れてください",
+    "サイト.toml: URL is not set": "サイト.toml に「URL」がありません",
     "the project name is made of lowercase letters, digits and - (up to 58)":
         "公開の名前には、英語の小文字、数字、- を使います(58 文字まで)",
     "the title of the site and the writer's name are needed": "サイトのタイトルと、ユーザーの名前を入れてください",

@@ -13,6 +13,7 @@ from . import site as _site
 T = {
     "m_plugins": "プラグイン", "m_installed": "インストール済みプラグイン",
     "plugins_help": "OfficePress に入っているプラグインです。有効化すると、次に「公開」を押したときからサイトで働きます。",
+    "plugins_help_press": "aiseed press に入っているプラグインです。有効化すると、次に「公開」を押したときからサイトで働きます。",
     "deactivate": "無効化", "plugin_settings": "設定", "plugin_on": "有効", "to_plugins": "‹ プラグイン",
     "plugin_activated": "「{name}」を有効化しました。「公開」を押すと、サイトで働きます。",
     "plugin_deactivated": "「{name}」を無効化しました。「公開」を押すと、サイトで止まります。",

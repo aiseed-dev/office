@@ -39,6 +39,7 @@ from . import _menus as menus
 from . import _sitecontent as content
 from . import _siteops as ops
 from . import site as _site
+from . import _edition as edition
 from ._messages import ja
 
 SiteError = ops.SiteError
@@ -244,6 +245,23 @@ T = {
     "p_save_personal": "保存しています…",
     "trashed_ok_personal": "ゴミ箱に移しました。一覧の上の「ゴミ箱」から戻せます。サイトからは、次に公開したときに消えます。",
     "name_help_personal": "履歴に出る名前です。この PC のこのサイトだけに記録します。",
+    # aiseed press: the site goes into a folder, and the writer publishes it by hand
+    "publish_draft_press": "この投稿は下書きです。「この内容で書き出す」を押すと、公開済みに変えて、書き出すファイルに入れます。",
+    "do_publish_press": "この内容で書き出す", "p_publish_press": "書き出しています…",
+    "not_a_site_press": "このフォルダーは、aiseed press のサイトではありません。最初の準備を進めてください。",
+    "p2_press": "2. サイトを公開する",
+    "p2_help_press": "「公開」を押すと、公開するファイルをこの PC のフォルダーに書き出します。"
+                     "そのフォルダーを Cloudflare の画面にドラッグすると、サイトが公開されます。Cloudflare の無料のアカウントが要ります。",
+    "f_address": "サイトのアドレス(Cloudflare に出たアドレスと違うときは、直します)", "address_btn": "アドレスを変える",
+    "address_ok": "アドレスを {address} にしました。もう一度「公開」を押して、書き出してください。",
+    "x_title": "あとは Cloudflare の画面で公開します",
+    "x_done": "書き出しました(投稿 {articles} 件、ページ {pages} 枚)。サイトは、まだ変わっていません。",
+    "x_folder": "公開するフォルダー", "x_open": "フォルダーを開く", "x_open_failed": "フォルダーを開けませんでした。",
+    "x_steps": "公開の手順",
+    "x_1": "「Cloudflare を開く」を押して、サインインします。",
+    "x_2": "初めてのときは、Pages で新しいプロジェクトを作り、ファイルをドラッグする方法を選びます。プロジェクトの名前は「{project}」にします。",
+    "x_3": "2 回目からは、そのプロジェクトで「新しいデプロイ」(Create a new deployment)を選びます。",
+    "x_4": "上の「公開するフォルダー」を、そのままドラッグして公開します。",
     # progress
     "no_publish": "{why}。変更をサーバーに送るときは、「戻る」を押してから、「下書きで保存」を押してください。",
     "limited_note": "あなたの役割では公開できません。公開は、ほかの人に頼んでください。",
@@ -290,7 +308,7 @@ T.update(updateapp.T)
 
 
 def t(key: str, **kw) -> str:
-    s = T[key]
+    s = T.get(key + "_press", T[key]) if edition.press() else T[key]
     return s.format(**kw) if kw else s
 
 
@@ -422,6 +440,9 @@ SHOP_SECTIONS = ("products", "orders")
 def menu_for(limited: bool, shop: bool = False) -> list:
     """The menu, without the screens that the writer's role may not use. `shop`: the plugin ショップ is on."""
     menu = [m for m in MENU if shop or m[0] not in SHOP_SECTIONS]
+    if edition.press():
+        menu = [(sec, icon, [x for x in subs if x[0] not in edition.NO_SCREENS])
+                for sec, icon, subs in menu if sec not in edition.NO_SECTIONS]
     if not limited:
         return menu
     kept = [(sec, icon, [x for x in subs if x[0] in LIMITED_SCREENS]) for sec, icon, subs in menu]
@@ -888,8 +909,9 @@ def is_personal_site(folder: str) -> bool:
 
 
 def is_site(folder: str) -> bool:
-    """True if the app can open the folder: a copy of a team's site, or a site of one person."""
-    return is_personal_site(folder) or is_site_clone(folder)
+    """True if the app can open the folder: a copy of a team's site (not in aiseed press), or a
+    site of one person."""
+    return is_personal_site(folder) or (not edition.press() and is_site_clone(folder))
 
 
 def copy_text(text: str) -> bool:
@@ -910,6 +932,15 @@ def copy_text(text: str) -> bool:
             if cp.returncode == 0:
                 return True
     return False
+
+
+def open_folder(folder: str):
+    """Shows the folder in the file manager of the system."""
+    if sys.platform == "win32":
+        os.startfile(folder)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def default_folder() -> str:
@@ -950,7 +981,7 @@ def start_folder() -> str | None:
     return None
 
 
-NO_WINDOW = ("aiseed office が、この PC に入っていません。OfficePress の画面は、aiseed office のウィンドウで動きます。\n\n"
+NO_WINDOW = ("aiseed office が、この PC に入っていません。" + edition.name() + " の画面は、aiseed office のウィンドウで動きます。\n\n"
              "%sは、次のページからダウンロードして入れてください。\n"
              "https://github.com/aiseed-dev/office/releases")
 
@@ -977,13 +1008,13 @@ def show_problem(text: str):
     if sys.platform == "darwin":
         # the text goes in as an argument, so nothing in it is read as a script
         subprocess.run(["osascript", "-e", "on run argv", "-e",
-                        'display dialog (item 1 of argv) with title "OfficePress" '
+                        f'display dialog (item 1 of argv) with title "{edition.name()}" '
                         'buttons {"OK"} default button 1 with icon stop',
                         "-e", "end run", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return
     if sys.platform == "win32":
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, text, "OfficePress", 0x10 | 0x10000)     # an error, in front
+        ctypes.windll.user32.MessageBoxW(None, text, edition.name(), 0x10 | 0x10000)     # an error, in front
         return
     if sys.platform != "linux":
         return
@@ -1087,7 +1118,8 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments
-        self.mode = ""                     # the choice of the first setup: "personal" | "team"
+        # the choice of the first setup: "personal" | "team"
+        self.mode = "personal" if edition.press() else ""
         self.personal_values: dict = {}    # what was typed in the setup of a personal site
         self.cloudflare_msg = ("", None)
         self.cloudflare_ok = False
@@ -1360,7 +1392,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
 
     def setup_nav(self):
         ready = self.folder and is_site(self.folder)
-        self.open_screen("setup", t("setup_title"), nav=None if ready else [(t("mode_again"), self.go_mode)])
+        self.open_screen("setup", t("setup_title"), nav=None if ready or edition.press() else [(t("mode_again"), self.go_mode)])
 
     async def go_mode(self, _e=None):
         self.mode = ""
@@ -1409,17 +1441,22 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
                         color=ft.Colors.GREEN_800 if done else ft.Colors.GREY_600),
                 ft.Text(title, weight=ft.FontWeight.W_600)])] + controls, spacing=6)))
 
-        kept = ops._cloudflare_present()
+        kept = not edition.press() and ops._cloudflare_present()
         step1 = [ft.Text(t("p1_help"), size=12), f["title"], f["name"], f["project"], f["folder"]]
         if not made:
             step1.append(ft.Row([self.btn(t("p1_btn"), self.do_personal_site)]))
         step2 = [ft.Text(t("p2_help"), size=12)]
         if kept:
             step2.append(ft.Text(t("p2_kept"), size=12))
-        step2 += [f["account"], f["token"],
-                  ft.Row([self.btn(t("p2_btn"), self.do_cloudflare), self.btn(t("p2_open"), self.do_open_cloudflare)]),
-                  ft.Text(self.cloudflare_msg[0], size=13, selectable=True, color=self.cloudflare_msg[1])]
-        cards = [ft.Text(t("p_intro")), card(t("p1"), made, step1), card(t("p2"), self.cloudflare_ok, step2)]
+        if edition.press():
+            f["address"] = self.field(t("f_address"), s.url if made else "", width=520, disabled=not made)
+            step2 += [f["address"], ft.Row([self.btn(t("address_btn"), self.do_address)])] if made else []
+        else:
+            step2 += [f["account"], f["token"],
+                      ft.Row([self.btn(t("p2_btn"), self.do_cloudflare), self.btn(t("p2_open"), self.do_open_cloudflare)]),
+                      ft.Text(self.cloudflare_msg[0], size=13, selectable=True, color=self.cloudflare_msg[1])]
+        done2 = bool(made and ops._read_state(self.folder)) if edition.press() else self.cloudflare_ok
+        cards = [ft.Text(t("p_intro")), card(t("p1"), made, step1), card(t("p2"), done2, step2)]
         if made:
             cards.append(ft.Row([self.btn(t("go_list"), self.go_list)]))
         self.set_body(*cards)
@@ -1473,6 +1510,12 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.cloudflare_ok = c["ok"]
         self.cloudflare_msg = (explain_cloudflare(c), ft.Colors.GREEN_800 if c["ok"] else ft.Colors.RED_700)
         self.show_setup()
+
+    async def do_address(self, _e=None):
+        ok, address = await self.work(t("p_making"), ops.set_address, self.folder, self.fields["address"].value)
+        if ok:
+            self.show_setup()
+            self.say(t("address_ok", address=address))
 
     async def do_open_manual(self, _e=None):
         webbrowser.open(MANUAL_URL)
@@ -3037,8 +3080,34 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             self.show_refused(r.save.refused)
             return
         good = r.status == "published"
+        if good and r.target == "export":
+            self.show_exported(r)
+            return
         self.show_list()
         self.say(explain_publish(r) if good else "", "" if good else explain_publish(r))
+
+    def show_exported(self, r):
+        """aiseed press: the site is in a folder, and the writer publishes it on the page of Cloudflare."""
+        self.current = self.doc = None
+        self.open_screen("", t("x_title"), nav=[(t("to_posts"), self.go("posts"))])
+        self.say(t("x_done", articles=r.articles, pages=r.pages))
+        steps = [t("x_1"), t("x_2", project=_site.load_settings(self.folder).cloudflare_project.strip()), t("x_3"), t("x_4")]
+        self.set_body(
+            *[ft.Text(ja(w), size=13, color=ft.Colors.ORANGE_800) for w in r.warnings[:5]],
+            self.white_box([
+                ft.Text(t("x_folder"), size=13, weight=ft.FontWeight.W_600),
+                ft.Text(r.folder, size=13, selectable=True),
+                ft.Row([self.blue_button(t("x_open"), self.later(self.do_open_folder, r.folder)),
+                        self.small_button(t("p2_open"), self.do_open_cloudflare)], spacing=10)]),
+            self.white_box([ft.Text(t("x_steps"), size=13, weight=ft.FontWeight.W_600)]
+                           + [ft.Text(f"{i}. {x}", size=13) for i, x in enumerate(steps, 1)]))
+
+    async def do_open_folder(self, folder: str):
+        try:
+            open_folder(folder)
+        except OSError:
+            self.say("", t("x_open_failed"))
+            self.page.update()
 
     # -- changes that the server refuses from a contributor ----------------------
 
@@ -3302,6 +3371,7 @@ def main(argv: list | None = None) -> int:
               "first setup if none is.")
         return 0
     from officework import app as window
+    edition.use_own_office()
     if not window._exe():
         show_problem(no_window())
         return 1
@@ -3316,7 +3386,7 @@ def main(argv: list | None = None) -> int:
     except Exception as e:
         if sys.stderr is not None:      # a terminal or the log of the desktop gets the traceback
             raise
-        show_problem(f"OfficePress を続けられませんでした。\n\n{type(e).__name__}: {e}")
+        show_problem(f"{edition.name()} を続けられませんでした。\n\n{type(e).__name__}: {e}")
         return 1
     return 0
 

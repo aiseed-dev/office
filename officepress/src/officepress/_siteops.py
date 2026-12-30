@@ -28,6 +28,7 @@ import tempfile
 import unicodedata
 from dataclasses import dataclass, field, fields, is_dataclass
 
+from . import _edition
 from . import _siteserver as _server
 from . import site as _site
 
@@ -142,7 +143,7 @@ class PublishResult(_Result):
     publish; what was saved is on the server), or the status of the save that stopped it
     ("needs_name", "conflict", "offline", "refused", "error")."""
     status: str = ""
-    target: str = ""              # "folder" | "cloudflare"
+    target: str = ""              # "folder" | "cloudflare" | "export" (aiseed press)
     url: str = ""                 # Cloudflare: the address of the deployment
     commit: str = ""              # the commit that was built on the server
     pages: int = 0
@@ -153,6 +154,8 @@ class PublishResult(_Result):
     broken_links: list = field(default_factory=list)
     token_present: bool | None = None   # Cloudflare: the server (or this PC) has the token (never its value)
     personal: bool = False        # built on this PC and sent to Cloudflare Pages
+    folder: str = ""              # "export": the folder that the writer publishes by hand
+    files: int = 0                # "export": the number of its files
     error: str = ""
     message: str = ""
     save: SaveResult | None = None
@@ -1386,6 +1389,67 @@ def _pages_address(project: str) -> str:
     return f"https://{project}.pages.dev/"
 
 
+def export_folder(folder: str) -> str:
+    """Where `export_site` writes the site: beside the site folder ("サイト" -> "サイト-公開用")."""
+    return os.path.abspath(os.path.expanduser(folder)).rstrip(os.sep) + "-公開用"
+
+
+# What the page of Cloudflare takes when a folder is dragged to it
+DRAG_FILES, DRAG_BYTES = 1000, 25 * 1024 * 1024
+_EXPORT_LIST = "officepress-exported"
+
+
+def export_site(folder: str, now=None) -> dict:
+    """Builds the site and writes it into `export_folder`, to be published by hand. The folder
+    has only the files of the site: the list of what was written is kept in `.git`. A folder of
+    that name that this did not make is not touched. Returns a dict as `serve_publish` does,
+    with `folder` and `files`."""
+    f = _repo_folder(folder)
+    dest = export_folder(f)
+    out = {"status": "failed", "target": "export", "error": "", "folder": dest, "files": 0}
+    listed = os.path.join(f, ".git", _EXPORT_LIST)
+    try:
+        if os.path.exists(dest) and not os.path.isfile(listed) and (not os.path.isdir(dest) or os.listdir(dest)):
+            raise SiteError(f"{dest} is not empty")
+        s = _site.load_settings(f)
+        built = os.path.abspath(os.path.join(f, s.output))
+        report = _site.build(f, built, now)
+        files = {}
+        for rel in _manifest(built):
+            with open(os.path.join(built, *rel.split("/")), "rb") as fh:
+                files[rel] = fh.read()
+        written = _site.Report()
+        _site._write(dest, files, written, manifest=listed)
+        out.update(commit=_git(f, "rev-parse", "HEAD", check=False).out.strip(), files=len(files),
+                   pages=len(report.built), articles=report.articles, scheduled=list(report.scheduled),
+                   next_scheduled=report.next_scheduled, warnings=list(report.warnings) + written.warnings,
+                   broken_links=[f"{p} -> {l}" for p, l in report.broken_links])
+        if len(files) > DRAG_FILES:
+            out["warnings"].append(f"ファイルが {len(files)} 個あります。Cloudflare の画面から公開できるのは、{DRAG_FILES} 個までです")
+        out["warnings"] += [f"{rel} は 25MB を超えるので、Cloudflare の画面から公開できません"
+                            for rel, data in files.items() if len(data) > DRAG_BYTES]
+        if report.forms and not s.form_action.strip():
+            out["warnings"].append("フォームを受け取る所がありません。ページのフォームから送っても届きません")
+        out["status"] = "published"
+        with open(os.path.join(f, ".git", _STATE_FILE), "w", encoding="utf-8") as fh:
+            json.dump({"commit": out["commit"], "next_scheduled": report.next_scheduled}, fh)
+    except (SiteError, OSError) as e:
+        out["error"] = str(e)
+    return out
+
+
+def set_address(folder: str, address: str) -> str:
+    """Changes `URL` in サイト.toml to the address that Cloudflare gave. Returns the address."""
+    f = _repo_folder(folder)
+    m = re.fullmatch(r"(https://[a-z0-9][a-z0-9.-]*\.[a-z]{2,})/?", (address or "").strip().lower())
+    if not m:
+        raise SiteError("the address is https:// and the name of the site")
+    new, old = m.group(1) + "/", _site.load_settings(f).url
+    if new != old and not _replace_url(f, old, new):
+        raise SiteError("サイト.toml: URL is not set")
+    return new
+
+
 def _publish_personal(f: str, s, res: PublishResult) -> PublishResult:
     """Builds the site folder on this PC and sends it to Cloudflare Pages.
 
@@ -1393,6 +1457,12 @@ def _publish_personal(f: str, s, res: PublishResult) -> PublishResult:
     taken. The address is in the feed and in サイト.toml (`URL`), and it is known only after the
     first publish. If it is not the one that the setup wrote, the setting is corrected and the
     site is sent once more."""
+    if _edition.press():
+        data = export_site(f)
+        _take(res, data)
+        res.folder, res.files = data["folder"], data["files"]
+        res.message = "Written" if res.status == "published" else "The site could not be written: " + res.error
+        return res
     if _target_kind(s) != "cloudflare":
         res.status = "failed"
         res.error = "サイト.toml: a site of one person (使い方 = \"個人\") is published to cloudflare (公開先)"

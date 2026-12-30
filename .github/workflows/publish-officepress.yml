@@ -185,6 +185,17 @@ jobs:
           if (-not (Test-Path "$site\公開\index.html")) { throw "no front page" }
           & "$programs\OfficePress\python\python.exe" -X utf8 -I -c "import flet, officework.flet, cf_publish, PIL; from officework import app; assert app._exe(), 'aiseed office is not found'"
           $env:PATH = $path
+      - name: Make the package of aiseed press for the Microsoft Store (a trial; it does not fail the build)
+        continue-on-error: true
+        run: |
+          # pythonw and git from the build, aiseed office from where the setup.exe put it
+          "$LOCALAPPDATA/Programs/OfficePress/python/python.exe" -X utf8 -I packaging/make_press_msix.py --pack \
+            --app packaging/out/windows-officepress --office "$(cygpath -m "$LOCALAPPDATA")/Programs/aiseed office"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: aiseed-press-msix
+          path: packaging/out/aiseed-press-*.msix
+          if-no-files-found: ignore
       - name: Run the tests with the Python of OfficePress
         env:
           PYTHONUTF8: "1"

@@ -7,6 +7,7 @@ import json
 import os
 from dataclasses import dataclass
 
+from . import _edition
 from . import _siteops as ops
 from . import site as _site
 
@@ -90,7 +91,8 @@ def _module(id: str):
 
 
 def list_plugins(folder: str) -> list:
-    return [Plugin(id, title, about, _module(id).load(folder).on) for id, title, about in _KNOWN]
+    return [Plugin(id, title, about, _module(id).load(folder).on) for id, title, about in _KNOWN
+            if not (_edition.press() and id in _edition.NO_PLUGINS)]
 
 
 def set_plugin(folder: str, id: str, on: bool) -> None:
