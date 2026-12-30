@@ -111,7 +111,7 @@ impl Calc {
         if clicks >= 2 && self.sheet().shapes.get(i).is_some_and(|s| s.read_chart == 0) && self.begin_shape_text() {
             return true;
         }
-        self.checkpoint();
+        self.grabbed = true;
         self.rdrag = Some((i, (x, y), (sx, sy), corner));
         self.status = if corner {
             ui::t!("drag_bottom_right_corner").into()
@@ -143,6 +143,7 @@ impl Calc {
     /// The drag of a read shape: moves it, or resizes it by the grip at the bottom right
     pub(crate) fn rshape_drag_at(&mut self, x: f32, y: f32, shift: bool) {
         let Some((i, (gx, gy), (ox, oy), resize)) = self.rdrag else { return };
+        self.moved_step();
         let chart = self.sheet().shapes.get(i).map_or(0, |s| s.read_chart);
         if chart != 0 {
             let z = self.zoom.max(0.01);

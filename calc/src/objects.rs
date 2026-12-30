@@ -87,6 +87,7 @@ impl Calc {
     /// 画像のドラッグ(移動 or 右下の掴みで大きさ変更)。図形と同じ作法
     pub(crate) fn image_drag_at(&mut self, x: f32, y: f32, shift: bool) {
         let Some((i, (gx, gy), (ox, oy), resize)) = self.img_drag else { return };
+        self.moved_step();
         if self.img_ref(i).is_none() {
             return;
         }
@@ -184,7 +185,14 @@ impl Calc {
         )
     }
 
-    /// 選んだ画像を消す(Del の実体)
+    /// The first move of a drag makes the step for Undo
+    pub(crate) fn moved_step(&mut self) {
+        if std::mem::take(&mut self.grabbed) {
+            self.checkpoint();
+        }
+    }
+
+    /// Deletes the selected picture (the Delete key)
     pub(crate) fn delete_selected_image(&mut self) -> bool {
         let Some(i) = self.img_sel.take() else { return false };
         let n_read = self.sheet().images.len();
@@ -592,6 +600,7 @@ impl Calc {
     /// 回転ドラッグ。真上が0度、ポインタの向きへ時計回り。Shift で15度刻み
     pub(crate) fn shape_rotate_at(&mut self, x: f32, y: f32, snap: bool) {
         let Some(i) = self.shape_rot else { return };
+        self.moved_step();
         let Some(sp) = self.sheet().shapes_new.get(i) else { return };
         let Some((sx, sy, w, h)) = self.shape_rect(sp) else { return };
         let (ccx, ccy) = (sx + w / 2.0, sy + h / 2.0);
@@ -615,6 +624,7 @@ impl Calc {
     /// どちらかだけに。**どちらに縛るかは、動かした量の大きいほう**で決める
     pub(crate) fn shape_drag_at(&mut self, x: f32, y: f32, shift: bool) {
         let Some((i, (gx, gy), (ox, oy), resize)) = self.shape_drag else { return };
+        self.moved_step();
         if self.sheet().shapes_new.len() <= i {
             return;
         }
@@ -971,6 +981,7 @@ impl Calc {
     pub(crate) fn point_drag_at(&mut self, x: f32, y: f32) {
         let Some(i) = self.point_edit else { return };
         let Some((k, kind)) = self.pt_drag else { return };
+        self.moved_step();
         let Some(sp) = self.sheet().shapes_new.get(i) else { return };
         let Some((ox, oy, w, h)) = self.shape_rect(sp) else { return };
         let (w, h) = (w.max(1.0), h.max(1.0));
@@ -1277,6 +1288,7 @@ mod tests {
                 }
                 assert_eq!((this.img_sel, this.shape_sel), (None, Some(0)), "right = {right}");
                 assert!(!this.delete_selected_image());
+                assert!(this.undo_stack.is_empty(), "a click that only selects is no step of Undo");
             }
         });
     }
@@ -1313,6 +1325,12 @@ mod tests {
             let im = &this.sheet().images[0];
             assert_eq!(im.at.row, 4);
             assert!(im.at.col >= 5, "the picture did not move: {:?}", im.at);
+            // One step, however many moves the drag had
+            this.image_drag_at(x + 4.0 * 64.0, y, false);
+            this.mouse_up();
+            assert_eq!(this.undo_stack.len(), 1);
+            this.undo_sheet();
+            assert_eq!(this.sheet().images[0].at, at);
             assert!(this.dirty);
         });
     }

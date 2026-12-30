@@ -474,6 +474,7 @@ impl Calc {
             shape_sel: None,
             rsel: None,
             rdrag: None,
+            grabbed: false,
             shape_edit: None,
             shape_drag: None,
             shape_rot: None,
@@ -2087,6 +2088,8 @@ impl Calc {
         self.head_drag = None;
         self.fill_drag = None;
         self.shape_drag = None;
+        self.img_drag = None;
+        self.grabbed = false;
         self.rdrag = None;
         self.shape_rot = None;
         self.pt_drag = None;
@@ -2137,7 +2140,7 @@ impl Calc {
                     self.point_toggle_curve(k);
                     return;
                 }
-                self.checkpoint();
+                self.grabbed = true;
                 self.pt_drag = Some((k, kind));
                 self.status = ui::t!("holding_point_ctrl_click").into();
                 return;
@@ -2148,7 +2151,7 @@ impl Calc {
             if let Some((hx, hy)) = self.shape_rot_handle(i) {
                 if (x - hx).hypot(y - hy) <= 9.0 {
                     self.commit();
-                    self.checkpoint();
+                    self.grabbed = true;
                     self.shape_rot = Some(i);
                     self.status = ui::t!("rotates_shift_15_steps").into();
                     return;
@@ -2190,7 +2193,7 @@ impl Calc {
             if clicks >= 2 && self.begin_shape_text() {
                 return;
             }
-            self.checkpoint();
+            self.grabbed = true;
             self.shape_multi.clear();
             self.shape_drag = Some((i, (x, y), (sx, sy), corner));
             self.status = if corner {
@@ -2216,7 +2219,7 @@ impl Calc {
         // 浮いている画像(グラフ)も同じ扱い
         if let Some((i, (sx, sy), corner)) = self.image_at(x, y) {
             self.commit();
-            self.checkpoint();
+            self.grabbed = true;
             self.img_sel = Some(i);
             self.img_drag = Some((i, (x, y), (sx, sy), corner));
             self.status = if corner {
@@ -2666,15 +2669,14 @@ impl Calc {
         if self.head_drag.take().is_some() {
             return; // 列・行の選択の確定。status は select_* が出している
         }
+        self.grabbed = false;
         if self.pt_drag.take().is_some() {
             return; // 点の移動の確定。status はつまんだ時に出している
         }
         if self.shape_rot.take().is_some() {
             return; // 回転の確定。status はドラッグ中に出している
         }
-        if let Some((_, _, _, moved)) = self.shape_drag.take() {
-            // 動かしていない(選んだだけ)なら、積んだ控えは戻す
-            let _ = moved;
+        if self.shape_drag.take().is_some() {
             return;
         }
         if self.rdrag.take().is_some() {

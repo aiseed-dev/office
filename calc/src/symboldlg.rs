@@ -31,6 +31,10 @@ pub(crate) struct SymCalc {
     pub(crate) bar: Rc<BarState>,
 }
 
+/// The recent symbols are in one settings file: the tests that use them do so one at a time
+#[cfg(test)]
+pub(crate) static RECENT_IN_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 impl SymCalc {
     pub(crate) fn editor_of(&self, slot: usize) -> usize {
         if self.dlg.menu != 0 {

@@ -287,6 +287,7 @@ fn apply_step(this: &mut Calc, window: &mut gpui::Window, cx: &mut gpui::Context
         Step::Border(k) => this.border_pal_pick(k, cx),
         Step::Sym(k) => {
             use ui::symboldlg::Host;
+            let _one = crate::symboldlg::RECENT_IN_TESTS.lock().unwrap_or_else(|e| e.into_inner());
             this.sym_event(if k == "more" { face::symbols::Ev::More } else { face::symbols::Ev::Quick(k.parse().unwrap_or(0)) }, cx);
         }
         Step::Style(k) => {

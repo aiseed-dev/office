@@ -554,6 +554,9 @@ pub struct Calc {
     rsel: Option<usize>,
     /// Its drag, as `shape_drag`
     rdrag: Option<GrabAtAndCorner>,
+    /// A shape, a picture, a point or the turning handle was pressed: the step for Undo is made
+    /// when the pointer moves, so that a click that only selects makes none
+    grabbed: bool,
     /// The runs and paragraph looks of the shape text being edited
     shape_edit: Option<shapetext::ShapeEdit>,
     /// 図形のドラッグ(番号, 掴んだ格子px, 掴んだ時のアンカーの格子px, 大きさ変更か)

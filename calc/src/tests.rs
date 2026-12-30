@@ -5962,6 +5962,7 @@ mod symbol_watch_tests {
 
     #[gpui::test]
     fn a_symbol_opens_the_editor_at_the_end_and_a_new_calc_keeps_the_recent_list(cx: &mut gpui::TestAppContext) {
+        let _one = crate::symboldlg::RECENT_IN_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         use face::symbols::{Area, Ev};
         use ui::symboldlg::Host;
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
