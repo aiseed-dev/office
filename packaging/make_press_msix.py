@@ -10,8 +10,8 @@ developer mode can register as it is (Add-AppxPackage -Register), and with `--pa
 with the Windows SDK) an .msix. The .msix is not signed: the Store signs it.
 
 It is aiseed press with fewer screens (officepress/src/officepress/_edition.py). The file
-python/officepress-app says so. The name and the publisher of the identity are those that Partner
-Center gives with the reserved name; the values here are for a trial. Needs Pillow (`--app` has it).
+python/officepress-app says so. The identity is the one that Partner
+Center gives with the reserved name: the Store takes no package with another one. Needs Pillow (`--app` has it).
 """
 
 from __future__ import annotations
@@ -28,6 +28,10 @@ from xml.sax.saxutils import quoteattr
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 STORE = "store"     # `_edition.STORE`
+# Partner Center, the page of the product, 製品 ID
+IDENTITY = "timej.net.aiseedpress"
+PUBLISHER = "CN=5424E9DD-BA5E-4496-81A0-266BFBD94F66"
+PUBLISHER_NAME = "timej.net"
 ICON = os.path.join(HERE, "icons", "hicolor", "512x512", "dev.aiseed.officepress.png")
 ASSETS = {"StoreLogo": 50, "Square44x44Logo": 44, "Square150x150Logo": 150}
 
@@ -83,7 +87,7 @@ def need(*path) -> str:
     return p
 
 
-def make(app: str, office: str, out: str, source: str, identity: str, publisher: str, publisher_name: str) -> str:
+def make(app: str, office: str, out: str, source: str) -> str:
     """Writes the folder of the package. Returns the version of aiseed press in it."""
     need(app, "python", "pythonw.exe"), need(app, "git", "cmd", "git.exe"), need(office, "aiseed-office.exe")
     # only a folder that an earlier run made is replaced
@@ -113,8 +117,8 @@ def make(app: str, office: str, out: str, source: str, identity: str, publisher:
         for name, size in ASSETS.items():
             im.convert("RGBA").resize((size, size), Image.LANCZOS).save(os.path.join(out, "assets", name + ".png"))
     with open(os.path.join(out, "AppxManifest.xml"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(MANIFEST.format(identity=quoteattr(identity), publisher=quoteattr(publisher),
-                                publisher_name=publisher_name, version=store_version(version)))
+        f.write(MANIFEST.format(identity=quoteattr(IDENTITY), publisher=quoteattr(PUBLISHER),
+                                publisher_name=PUBLISHER_NAME, version=store_version(version)))
     return version
 
 
@@ -132,13 +136,10 @@ def main() -> int:
     p.add_argument("--office", required=True)
     p.add_argument("--out", default=os.path.join(HERE, "out", "windows-press"))
     p.add_argument("--source", default="", help="a folder `officepress` to use in place of the one in --app")
-    p.add_argument("--identity", default="aiseed.press.trial")
-    p.add_argument("--publisher", default="CN=aiseed press trial")
-    p.add_argument("--publisher-name", default="aiseed press trial")
     p.add_argument("--pack", action="store_true", help="make the .msix too")
     a = p.parse_args()
     out = os.path.abspath(a.out)
-    version = make(a.app, a.office, out, a.source, a.identity, a.publisher, a.publisher_name)
+    version = make(a.app, a.office, out, a.source)
     print(out)
     if a.pack:
         msix = os.path.join(os.path.dirname(out), f"aiseed-press-{version}-store-x64.msix")
