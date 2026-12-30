@@ -1,22 +1,18 @@
-//! **writer の受け口**(2026-08-19 発注者「calc が rpc に対応しているので
-//! あれば、writer でも使えるようにして」)。
+//! The socket of the document screen (`$XDG_RUNTIME_DIR/officework/writer.sock`), in the form of
+//! the one of the sheet: one line of JSON in, one line of JSON out. [`ops::listen`] looks after the
+//! socket; here is only what the commands mean. What each does is in `verbs`.
 //!
-//! calc と同じ形です。`$XDG_RUNTIME_DIR/officework/writer.sock` に JSON を
-//! 1行送ると、JSON を1行返します。ソケットの世話は [`ops::listen`] に1本
-//! あるので、ここは*意味だけ*を持ちます。
-//!
-//! *表の口とは動詞が違います。* 表はセルを読み書きしますが、文書は本文と
-//! 記入欄です。同じ名前の動詞(`ping` `status` `open` `save` `end`)は
-//! 同じ意味にしてあります。
+//! The commands are not those of a sheet, which reads and writes cells: a document has a text and
+//! fields. `ping`, `status`, `open`, `save` and `end` mean the same in both.
 //!
 //! ....
 //! {"cmd":"ping"}            → {"ok":true,"app":"writer","version":"…"}
-//! {"cmd":"status"}          → 開いている物と書きかけの有無
-//! {"cmd":"text"}            → 本文(平文)
-//! {"cmd":"set_text","text":"…"} → 本文を差し替える
-//! {"cmd":"fields"}          → 記入欄の名前の一覧
-//! {"cmd":"fill_one","name":"氏名","value":"山田"} → 差し込みの穴(`{{氏名}}`)に入れる
-//! {"cmd":"fill_field","name":"氏名","value":"山田"} → 名前の付いた記入欄に入れる
+//! {"cmd":"status"}          → what is open, and whether it has changes that are not saved
+//! {"cmd":"text"}            → the text of the body
+//! {"cmd":"set_text","text":"…"} → put another text into the body
+//! {"cmd":"fields"}          → the names of the fields
+//! {"cmd":"fill_one","name":"氏名","value":"山田"} → fill a merge field (`{{氏名}}`)
+//! {"cmd":"fill_field","name":"氏名","value":"山田"} → fill the fields of that name
 //! {"cmd":"open","path":"…"} / {"cmd":"save","path":"…"}
 //! {"cmd":"to_pdf","path":"…"}
 //! {"cmd":"print","printer":"…","copies":1}
@@ -30,22 +26,25 @@
 //! {"cmd":"select","from":0,"to":4} → select the body text from one character to another (counted in characters) and show it
 //! ....
 //!
-//! **任意のコードを走らせる動詞は置きません**(calc の口と同じ決め)。
+//! There is no command that runs any code, as in the socket of the sheet.
 
 use crate::*;
+use verbs::ok;
+
+mod verbs;
 
 /// A macro that began a group and never ended it (it died) lets go after this long
 pub(crate) const MACRO_BATCH_LIMIT_SECS: u64 = 120;
 
-/// ソケットを開いて要求を主スレッドへ流す。**Windows ではソケットを作らない**
-/// (2026-08-20 発注者)ので、ここだけが `#[cfg(unix)]`。捌き手 [`handle`] は
-/// OS を問わず組む(エージェントのパネルが直に呼ぶ)
+/// Opens the socket and hands the requests to the main thread. Windows has no socket
+/// (2026-08-20), so only this is `#[cfg(unix)]`; [`handle`] is built on every system (the
+/// document part of `officework.flet` calls it)
 #[cfg(unix)]
 pub(crate) fn start(view: gpui::Entity<Writer>, cx: &mut gpui::App) {
     let queue = ops::queue();
     // A failed listen (another app runs) still leaves the macro sockets to answer
     let _ = ops::listen("writer", queue.clone());
-    // 30ms ごとに溜まった要求を主スレッドで捌く(calc と同じ刻み)
+    // Every 30 ms the requests that wait are answered on the main thread, as in the sheet
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor()
@@ -68,7 +67,7 @@ pub(crate) fn start(view: gpui::Entity<Writer>, cx: &mut gpui::App) {
                             Ok(()) => handle(w, &req.line),
                         },
                     };
-                    // 「押す」(press)はここで実行する(run_cmd は画面の文脈が要る)
+                    // What `press` asked for runs here: `run_cmd` needs the context of the screen
                     if let Some(id) = w.press.take() {
                         w.run_pressed(&id, cx);
                     }
@@ -109,45 +108,17 @@ impl Writer {
     }
 }
 
-fn ok(body: &str) -> String {
-    if body.is_empty() {
-        "{\"ok\":true}".into()
-    } else {
-        format!("{{\"ok\":true,{body}}}")
-    }
-}
+/// The commands that change the document
+const EDITS: &[&str] = &[
+    "set_text", "set_format", "set_style", "fill_field", "fill_one", "fill_fields", "replace_blocks", "insert_blocks", "format_blocks",
+    "delete_blocks", "edit_drawing", "delete_drawing", "drag", "delete_picked",
+];
 
-/// 字を JSON の文字列にする
-fn q(s: &str) -> String {
-    format!("\"{}\"", ops::jesc(s))
-}
-
-/// `from` と `to`(両端を含む)。`to` を省けば `from` だけの1つ
-fn range_of(o: &ops::Jobj, n: usize) -> Result<(usize, usize), String> {
-    let Some(from) = o.num("from") else { return Err("from がありません".into()) };
-    if from < 0.0 {
-        return Err("from は 0 以上です".into());
-    }
-    let from = from as usize;
-    let to = o.num("to").map(|t| t as usize).unwrap_or(from);
-    if n == 0 {
-        return Err("文書にブロックがありません".into());
-    }
-    Ok((from, to))
-}
-
-/// 読んだ時の照合の字。`stamps` に "a1b2c3d4,…" と並べる(JSON を浅く保つため)
-fn stamps_of(o: &ops::Jobj) -> Option<Vec<String>> {
-    o.str("stamps").filter(|s| !s.trim().is_empty()).map(|s| s.split(',').map(|x| x.trim().to_string()).collect())
-}
-
-/// 1要求を捌く(主スレッド)。答えは JSON 1行。
+/// Answers one request (on the main thread) with one line of JSON.
 pub fn handle(w: &mut Writer, line: &str) -> String {
-    // **受け口の要求は、それぞれが1つの操作。** 控え(checkpoint)は「この一手では
-    // もう控えた」の印(acted)が立っていると取らない。印はキーやボタンの操作の
-    // 始めに戻るが、受け口には戻す所が無く、前の操作の印が残ったままだと
-    // 書き替えが Ctrl+Z で戻らなかった(2026-09-05、実機で見つけた)
-    // Inside a macro run (`macro_begin` … `macro_end`) the first edit takes the
+    // Each request is a step of its own. `acted` tells that this step has its checkpoint; a key
+    // or a button clears it, and here nothing else would, so that an edit could not be undone
+    // (2026-09-05). Inside a macro run (`macro_begin` … `macro_end`) the first edit takes the
     // checkpoint and the rest of the run joins it, so the flag stays
     if w.macro_batch.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(MACRO_BATCH_LIMIT_SECS)) {
         w.macro_batch = None;
@@ -157,351 +128,58 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
     }
     let Some(o) = ops::Jobj::parse(line) else { return ops::err("JSON が読めません") };
     let Some(cmd) = o.str("cmd") else { return ops::err("cmd がありません") };
+    match refused(w, &cmd) {
+        Some(why) => ops::err(&why),
+        None => answer(w, &cmd, &o),
+    }
+}
+
+/// Why the document does not take this command now
+fn refused(w: &Writer, cmd: &str) -> Option<String> {
     // In the split view the document is the file's text, one paragraph a
     // line: block edits would put a table or a heading into it that saving
     // the text drops. The text is changed with set_text
-    if w.code.is_some() && matches!(cmd.as_str(), "replace_blocks" | "insert_blocks" | "delete_blocks") {
-        return ops::err("コードの画面では、ブロックは直せません。set_text で字を直してください");
+    if w.code.is_some() && matches!(cmd, "replace_blocks" | "insert_blocks" | "delete_blocks") {
+        return Some("コードの画面では、ブロックは直せません。set_text で字を直してください".into());
     }
-    // A docx shown only is not changed from the socket either
-    if w.view_only
-        && matches!(
-            cmd.as_str(),
-            "set_text" | "set_format" | "set_style" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
-                | "delete_blocks" | "save" | "edit_drawing" | "delete_drawing" | "drag"
-                | "delete_picked"
-        )
-    {
-        return ops::err(w.protection_message());
+    // A docx shown only is not changed from the socket either, and neither is a document in a
+    // display mode that only shows it
+    let edits = EDITS.contains(&cmd);
+    if (w.view_only && (edits || cmd == "save")) || (w.review_locked() && edits) {
+        return Some(w.protection_message().to_string());
     }
-    // The same while a display mode that only shows the document is on
-    if w.review_locked()
-        && matches!(
-            cmd.as_str(),
-            "set_text" | "set_format" | "set_style" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
-                | "delete_blocks" | "edit_drawing" | "delete_drawing" | "drag"
-                | "delete_picked"
-        )
-    {
-        return ops::err(w.protection_message());
-    }
-    match cmd.as_str() {
-        // Choose an item of a list the ribbon opened (the way a click on it
-        // would), for checking: {"cmd":"choose","list":"review-accept","key":"all"}
-        "choose" => {
-            let (Some(list), Some(key)) = (o.str("list"), o.str("key")) else {
-                return ops::err("list と key がありません");
-            };
-            w.choose_list_for_check(&list, &key);
-            ok("")
-        }
-        "ping" => ok(&format!("\"app\":\"writer\",\"version\":{}", q(env!("CARGO_PKG_VERSION")))),
-        // **リボンのボタンを id で押す**(2026-09-09。calc と同じ)。実行は受け口の
-        // 処理の後で、画面の文脈を持つ所が行う
-        "press" => match o.str("id") {
-            Some(id) => {
-                // 文書の画面で押せるボタンだけ(灰色の物は画面と同じく断る)。
-                // タイトルバーの4つはリボンの表に無いので、別に見る
-                // F9 and the context menu have no ribbon button: "update-field"
-                // is pressed here the way the key would
-                let present = face::tabs::TITLEBAR.contains(&id.as_str())
-                    || id == "update-field"
-                    || id == ui::notice::TRUST_ID
-                    || id == "notice-ok"
-                    || id == ui::notice::CLOSE_ID
-                    || id.starts_with("md:")
-                    // A button of the Markdown panel
-                    || id.starts_with("mdp-")
-                    // A button of the table panel, while the caret is in a table
-                    || (Writer::TABLE_BUTTONS.contains(&id.as_str()) && matches!(w.target, Target::Cell { .. }))
-                    // A macro button of the Plugins tab
-                    || id.starts_with(face::ribbon::USER_PREFIX)
-                    // Every button, also the ones the ribbon settings file
-                    // hides: hiding takes a button off the ribbon, not away
-                    || face::ribbon::base().iter()
-                        .flat_map(|t| t.cmds.iter())
-                        .any(|c| c.id == id && c.ready && c.apps.doc);
-                // The answers of the warning window, only while it asks a question
-                // (a macro socket has no `press`: it is not in `ops::MACRO_VERBS`)
-                if (id == "msg-yes" || id == "msg-no") && w.msg_yes.is_none() {
-                    return ops::err("no question is open");
-                }
-                if id == "msg-ok" && w.msg_box.is_none() {
-                    return ops::err("no window is open");
-                }
-                if !present && id != "escape" && id != "msg-yes" && id != "msg-no" && id != "msg-ok" {
-                    return ops::err(&format!("no such ready button on the document: {id}"));
-                }
-                w.press = Some(id);
-                ok("")
-            }
-            None => ops::err("id がありません"),
-        },
-        // What is open right now (for checking). The status bar text, plus the dialogs
-        // and panels that are open
-        "ui_state" => {
-            // 開いている物の名前(点検の道具が「押して何かが起きた」を見る)
-            let open: Vec<&str> = [
-                ("menu", w.menu_at.is_some()),
-                ("find", w.find_open),
-                ("hf_edit", w.hf_open().is_some()),
-                ("note", w.note_here().is_some()),
-                ("nav", w.nav_open),
-                ("file_field", w.file_field.is_some()),
-                ("pw", w.pw_open),
-                ("tool", w.tool.is_some()),
-                ("shape_sel", w.shape_sel.is_some()),
-                ("list", w.open_list.is_some()),
-                ("macros", w.macro_dlg.is_some()),
-                ("msg_box", w.msg_box.is_some()),
-            ]
-            .iter()
-            .filter(|(_, on)| *on)
-            .map(|(k, _)| *k)
-            .collect();
-            let open: Vec<String> = open.iter().map(|k| q(k)).collect();
-            ok(&format!(
-                "\"status\":{},\"tab\":{},\"open\":[{}],\"list\":{},\"hf_caret\":{},\"hf_band\":[{:.2},{:.2}],\"macro\":{},\"msg\":{},\"damaged\":[{}]",
-                q(w.status.as_ref()),
-                w.ribbon_tab(),
-                open.join(","),
-                w.open_list.map(q).unwrap_or_else(|| "null".into()),
-                w.hf_caret().map_or("null".to_string(), |(x, y, pt)| format!("[{x:.2},{y:.2},{pt:.1}]")),
-                w.hf_band(w.hf_page.min(w.page_offsets.len().max(1) - 1)).0,
-                w.hf_band(w.hf_page.min(w.page_offsets.len().max(1) - 1)).1,
-                w.macro_dlg.as_ref().map(|d| d.state_json()).unwrap_or_else(|| "null".into()),
-                // The warning window: its text, and whether it asks a question (Yes / No)
-                match &w.msg_box {
-                    Some(t) => format!("{{\"text\":{},\"yes_no\":{}}}", q(t), w.msg_yes.is_some()),
-                    None => "null".into(),
-                },
-                w.damaged_parts().iter().map(|x| q(x)).collect::<Vec<_>>().join(",")
-            ))
-        }
-        "status" => {
-            let path = w.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-            ok(&format!(
-                "\"path\":{},\"dirty\":{},\"docs\":{},\"doc_at\":{},\"status\":{},\"view_only\":{},\"blocks\":{},\"track\":{}",
-                q(&path),
-                w.dirty,
-                w.doc_count(),
-                w.doc_at,
-                q(&w.status),
-                w.protected(),
-                w.doc.blocks.len(),
-                w.track
-            ))
-        }
-        // The number of the block the caret is in (for a caret in a table or outside the body, the
-        // last block), so that a program can put a block in at the caret with `insert_blocks`
-        "cursor_block" => {
-            let range = w.doc.para_range(w.ed.cursor()..w.ed.cursor());
-            let block = if w.target == Target::Body && range.start < range.end {
-                w.doc.blocks.iter().enumerate().filter(|(_, b)| matches!(b, typeset::Block::Para(_))).nth(range.start).map(|(i, _)| i)
-            } else {
-                None
-            };
-            let n = w.doc.blocks.len();
-            ok(&format!("\"block\":{},\"blocks\":{n}", block.unwrap_or(n.saturating_sub(1))))
-        }
-        // **本文を読む。** いま見ている文書の分だけ(何枚目かは status)
-        "text" => ok(&format!("\"text\":{}", q(&w.doc.body_text()))),
-        // Put the caret and the selection in the body, as a click and a drag
-        // would. Counted in characters, as Python counts a str. A check of
-        // the screen needs it: the caret, the selection and the IME are
-        // drawn over the page pictures (2026-09-27)
-        "select" => {
-            let Some(from) = o.num("from").filter(|f| *f >= 0.0) else { return ops::err("from がありません") };
-            let to = o.num("to").filter(|t| *t >= 0.0).unwrap_or(from);
-            if w.target != Target::Body {
-                w.switch_target(Target::Body);
-            }
-            let text = w.ed.text();
-            let byte = |n: f64| text.char_indices().nth(n as usize).map(|(b, _)| b).unwrap_or(text.len());
-            let (a, b) = (byte(from), byte(to));
-            w.ed.move_to(a, false);
-            w.ed.move_to(b, true);
-            w.follow_caret();
-            ok("")
-        }
-        "set_text" => {
-            let Some(t) = o.str("text") else { return ops::err("text がありません") };
-            one_step(w, |w| {
-                w.doc.set_body_text(&t);
-                Ok(String::new())
-            })
-        }
-        // 記入欄(様式の穴)の名前
-        "fields" => {
-            let mut names = w.sdt_names();
-            let odf = w.doc.odf_fields();
-            for (n, _) in &odf {
-                if !names.contains(n) {
-                    names.push(n.clone());
-                }
-            }
-            let name: Vec<String> = names.iter().map(|n| q(n)).collect();
-            // `values` is one {name, value} per field of the document, in reading
-            // order (the same name twice when there are two fields)
-            let values: Vec<String> = w
-                .doc
-                .sdt_values()
-                .iter()
-                .chain(odf.iter())
-                .map(|(n, v)| format!("{{\"name\":{},\"value\":{}}}", q(n), q(v)))
-                .collect();
-            ok(&format!("\"fields\":[{}],\"values\":[{}]", name.join(","), values.join(",")))
-        }
-        // **差し込みの穴(`{{member}}`)の名前**(2026-08-21 の C-2)。
-        //
-        // `fields` とは別の仕組みです。あちらは文書に埋め込んだ記入欄
-        // (Word の入力コントロール)で、こちらは本文に書いた `{{member}}` です。
-        // 道具の側で「その名前があるか」を先に見られないと、`fill_one` の
-        // 結果から可否が読めません(`unknown` は*渡さなかった残りの穴*で、
-        // 渡した名前が入ったかどうかではないため)。
-        //
-        // **文書は変えません。** 空のデータで通して、埋まらなかった名前を
-        // 集めるだけです。埋まらない穴はそのまま残る作りなので、これで
-        // 全部の名前が出ます。返ってきた文書は捨てます
-        "merge_fields" => {
-            let (_, rep) = typeset::fill::fill(&w.doc, &typeset::fill::Data::new());
-            let name: Vec<String> = rep.unknown.iter().map(|n| q(n)).collect();
-            ok(&format!("\"merge_fields\":[{}]", name.join(",")))
-        }
-        // **名前の付いた記入欄(w:sdt)に入れる。** `fill_one` は本文の
-        // `{{名前}}` の穴で、こちらは Word の入力コントロールです。
-        // 返りは書いた欄の数。0 ならその名前の欄が無い
-        "fill_field" => {
-            let (Some(name), Some(value)) = (o.str("name"), o.str("value")) else {
-                return ops::err("name と value が要ります");
-            };
-            one_step(w, |w| match fill_named(&mut w.doc, &name, &value) {
-                0 => Err(format!("記入欄「{name}」が見つかりません")),
-                n => Ok(format!("\"filled\":{n}")),
-            })
-        }
-        // **1つの記入欄に入れる。** まとめて入れる形は、値の並びを浅い
-        // JSON で運べないので、呼ぶ側が繰り返します(道具の側で回す)
-        "fill_one" => {
-            let (Some(name), Some(value)) = (o.str("name"), o.str("value")) else {
-                return ops::err("name と value が要ります");
-            };
-            let mut d = typeset::fill::Data::new();
-            d.set(&name, value);
-            one_step(w, |w| {
-                let (doc, rep) = typeset::fill::fill(&w.doc, &d);
-                w.doc = doc;
-                Ok(format!("\"unknown\":{},\"summary\":{}", rep.unknown.len(), q(&rep.summary())))
-            })
-        }
-        "open" => {
-            let Some(p) = o.str("path") else { return ops::err("path がありません") };
-            if w.dirty {
-                return ops::err("書きかけがあります(先に保存してください)");
-            }
-            w.open(PathBuf::from(p));
-            // A damaged file opens with what can be read: the caller is told which parts
-            match w.damaged_parts() {
-                parts if parts.is_empty() => ok(""),
-                parts => ok(&format!("\"damaged\":[{}]", parts.iter().map(|x| q(x)).collect::<Vec<_>>().join(","))),
-            }
-        }
-        "save" => {
-            let p = o.str("path").map(PathBuf::from).or_else(|| w.path.clone());
-            let Some(p) = p else { return ops::err("保存先がありません") };
-            if w.refuses_overwrite(&p) {
-                return ops::err(&w.status);
-            }
-            if o.bool("overwrite").unwrap_or(false) {
-                w.allow_overwrite(&p);
-            }
-            if let Some(why) = w.refuses_changed(&p) {
-                return ops::err(&why);
-            }
-            w.save_to(p);
-            if w.dirty {
-                ops::err(&w.status)
-            } else {
-                ok("")
-            }
-        }
-        // Change what a named style states (`StyleInfo::look` and `para`); the paragraphs
-        // that stand on it follow, on the screen and in the file saved
-        "set_style" => {
-            let Some(id) = o.str("id") else { return ops::err("id がありません") };
-            let Some(i) = w.doc.styles.iter().position(|s| s.id == id || s.name == id) else {
-                return ops::err("その名前のスタイルがありません");
-            };
-            w.checkpoint(false);
-            let mut e = typeset::StyleEdit {
-                space_before_pt: o.num("space_before").map(|v| v as f32),
-                space_after_pt: o.num("space_after").map(|v| v as f32),
-                align: o.str("align").map(|a| match a.as_str() {
-                    "center" => typeset::Align::Center,
-                    "right" => typeset::Align::Right,
-                    "justify" => typeset::Align::Justify,
-                    _ => typeset::Align::Left,
-                }),
-                size_pt: o.num("size").map(|v| v as f32),
-                bold: o.bool("bold"),
-                color: o.str("color").and_then(|c| book::theme::rgb_digits(&c)),
-                kinsoku: o.bool("kinsoku"),
-                ..Default::default()
-            };
-            // One tab stop, in pt from the margin: "tab":300 (left), with "tab_kind":"right" and so on
-            if let Some(pos) = o.num("tab") {
-                let kind = match o.str("tab_kind").as_deref() {
-                    Some("center") => typeset::TabKind::Center,
-                    Some("right") => typeset::TabKind::Right,
-                    Some("decimal") => typeset::TabKind::Decimal,
-                    _ => typeset::TabKind::Left,
-                };
-                e.tab_stops = Some(vec![typeset::TabStop { twips: (pos * 20.0).round() as i32, kind, leader: o.str("tab_leader").and_then(|l| l.chars().next()) }]);
-            }
-            // A box around the paragraphs of the style: "border":true (with "border_width" and
-            // "border_space" in pt), or "border":false to take it away
-            if let Some(on) = o.bool("border") {
-                e.border = Some(on.then(|| typeset::ParaBorder {
-                    top: true,
-                    bottom: true,
-                    left: true,
-                    right: true,
-                    w_pt: o.num("border_width").map_or(0.75, |v| v as f32),
-                    space_pt: o.num("border_space").map_or(2.0, |v| v as f32),
-                    ..Default::default()
-                }));
-            }
-            w.doc.styles[i].apply_edit(&e);
-            w.dirty = true;
-            w.lay();
-            ok("")
-        }
+    None
+}
+
+fn answer(w: &mut Writer, cmd: &str, o: &ops::Jobj) -> String {
+    match cmd {
+        "choose" => verbs::choose(w, o),
+        "ping" => ok(&format!("\"app\":\"writer\",\"version\":{}", verbs::q(env!("CARGO_PKG_VERSION")))),
+        "press" => verbs::press(w, o),
+        "ui_state" => verbs::ui_state(w),
+        "status" => verbs::status(w),
+        "cursor_block" => verbs::cursor_block(w),
+        // The text of the document that is shown (`status` tells which one of the file it is)
+        "text" => ok(&format!("\"text\":{}", verbs::q(&w.doc.body_text()))),
+        "select" => verbs::select(w, o),
+        "set_text" => verbs::set_text(w, o),
+        "fields" => verbs::fields(w),
+        "merge_fields" => verbs::merge_fields(w),
+        "fill_field" => verbs::fill_field(w, o),
+        "fill_one" => verbs::fill_one(w, o),
+        "open" => verbs::open(w, o),
+        "save" => verbs::save(w, o),
+        "set_style" => verbs::set_style(w, o),
         "to_pdf" => {
             let Some(p) = o.str("path") else { return ops::err("path がありません") };
             if w.write_pdf(std::path::Path::new(&p)) { ok("") } else { ops::err(&w.status) }
         }
-        // Print the document on a printer of the operating system: the PDF of the app, sent
-        // with lp. `printer` is left out for the system default; `copies` is 1 or more.
-        // A failure carries the spooler's message
-        "print" => {
-            let printer = o.str("printer").filter(|s| !s.is_empty());
-            let copies = o.num("copies").map(|n| n.max(1.0) as u32).unwrap_or(1);
-            let sent = paper::spool::print_with(&pyrun::private_tmp(), |tmp| {
-                if w.write_pdf(tmp) { Ok(()) } else { Err(w.status.to_string()) }
-            }, printer.as_deref(), copies, None);
-            match sent {
-                Ok(note) => ok(&format!("\"note\":{}", q(&note))),
-                Err(e) => ops::err(&e),
-            }
-        }
-        // ── ブロックの語彙(2026-09-04。docs/design/agent.ja.adoc「writer にも同じパネル」)──
-        // 本文の丸ごとではなく、ブロックの番号で AsciiDoc の字を読み書きする。
-        // エージェント・Python・MCP が同じ名前で呼ぶ。実体は typeset::blocks
+        "print" => verbs::print(w, o),
         // The whole document as AsciiDoc (what `officework.doc` calls `adoc()`)
-        "adoc" => ok(&format!("\"adoc\":{}", q(&typeset::adoc::write(&w.doc)))),
-        // **A group of edits is one step of Ctrl+Z.** `macro_begin` opens it (it
-        // takes no checkpoint itself: a macro that changes nothing leaves no step),
-        // the first edit takes the checkpoint, and `macro_end` closes it
+        "adoc" => ok(&format!("\"adoc\":{}", verbs::q(&typeset::adoc::write(&w.doc)))),
+        // **A group of edits is one step of Ctrl+Z.** `macro_begin` opens it (it takes no checkpoint
+        // itself: a macro that changes nothing leaves no step), the first edit takes the checkpoint,
+        // and `macro_end` closes it
         "macro_begin" => {
             w.macro_batch = Some(std::time::Instant::now());
             w.acted = false;
@@ -512,160 +190,19 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             w.acted = false;
             ok("")
         }
-        // Write a copy of the document in another format (pdf, docx, odt, md, adoc)
-        // through the app's own save paths. The document keeps its place, its
-        // name and its unsaved mark
-        "export" => {
-            let Some(p) = o.str("out") else { return ops::err("out がありません") };
-            match w.export_copy(PathBuf::from(&p)) {
-                Ok(()) => ok(""),
-                Err(e) => ops::err(&e),
-            }
-        }
-        // The format the document uses (the name in its head; null when it names none, and
-        // the document uses the `標準` of its folder), and the file it is read from
-        "format" => {
-            let name = w.format_name_now();
-            let file = w.tmpl_path.as_ref().map(|p| p.display().to_string());
-            let shown = |v: &Option<String>| v.as_ref().map(|s| q(s)).unwrap_or_else(|| "null".into());
-            ok(&format!("\"format\":{},\"file\":{}", shown(&name), shown(&file)))
-        }
-        // Switches the format (`標準` or an empty name: no name). One step of Ctrl+Z
-        "set_format" => {
-            let Some(name) = o.str("name") else { return ops::err("name がありません") };
-            let name = name.trim().to_string();
-            let name = if name.is_empty() { crate::format_ui::STANDARD_NAME.to_string() } else { name };
-            if !w.native && !w.fmt_in_text() {
-                return ops::err("書式を選べるのは adoc と md の文書だけです");
-            }
-            w.fmt_choose(&name);
-            ok("")
-        }
-        "outline" => {
-            let items: Vec<String> = typeset::blocks::outline(&w.doc)
-                .iter()
-                .map(|h| format!("{{\"index\":{},\"level\":{},\"text\":{}}}", h.index, h.level, q(&h.text)))
-                .collect();
-            ok(&format!("\"count\":{},\"outline\":[{}]", w.doc.blocks.len(), items.join(",")))
-        }
-        "read_blocks" => {
-            let (from, to) = match range_of(&o, w.doc.blocks.len()) {
-                Ok(r) => r,
-                Err(e) => return ops::err(&e),
-            };
-            match typeset::blocks::read(&w.doc, from, to) {
-                Ok(v) => {
-                    let items: Vec<String> = v
-                        .iter()
-                        .map(|b| format!("{{\"index\":{},\"stamp\":{},\"adoc\":{}}}", b.index, q(&b.stamp), q(&b.adoc)))
-                        .collect();
-                    ok(&format!("\"blocks\":[{}]", items.join(",")))
-                }
-                Err(e) => ops::err(&e),
-            }
-        }
-        "replace_blocks" => {
-            let (from, to) = match range_of(&o, w.doc.blocks.len()) {
-                Ok(r) => r,
-                Err(e) => return ops::err(&e),
-            };
-            let Some(src) = o.str("adoc") else { return ops::err("adoc がありません") };
-            let stamps = stamps_of(&o);
-            one_step(w, |w| {
-                typeset::blocks::replace(&mut w.doc, from, to, &src, stamps.as_deref()).map(|n| format!("\"replaced\":{n}"))
-            })
-        }
-        // The look of whole blocks: the names of `typeset::blocks::FORMAT_KEYS`, each as text
-        // (an empty text takes the setting away)
-        "format_blocks" => {
-            let (from, to) = match range_of(&o, w.doc.blocks.len()) {
-                Ok(r) => r,
-                Err(e) => return ops::err(&e),
-            };
-            let props: Vec<(String, String)> =
-                typeset::blocks::FORMAT_KEYS.iter().filter_map(|k| o.str(k).map(|v| (k.to_string(), v))).collect();
-            if props.is_empty() {
-                return ops::err(&format!("書式がありません({})", typeset::blocks::FORMAT_KEYS.join(", ")));
-            }
-            one_step(w, |w| typeset::blocks::format(&mut w.doc, from, to, &props).map(|n| format!("\"formatted\":{n}")))
-        }
-        "insert_blocks" => {
-            let Some(at) = o.num("at") else { return ops::err("at がありません") };
-            let Some(src) = o.str("adoc") else { return ops::err("adoc がありません") };
-            one_step(w, |w| typeset::blocks::insert(&mut w.doc, at as usize, &src).map(|n| format!("\"inserted\":{n}")))
-        }
-        "delete_blocks" => {
-            let (from, to) = match range_of(&o, w.doc.blocks.len()) {
-                Ok(r) => r,
-                Err(e) => return ops::err(&e),
-            };
-            let stamps = stamps_of(&o);
-            one_step(w, |w| typeset::blocks::delete(&mut w.doc, from, to, stamps.as_deref()).map(|n| format!("\"deleted\":{n}")))
-        }
-        "drawings" => {
-            let items: Vec<String> = w
-                .doc
-                .drawings()
-                .iter()
-                .enumerate()
-                .map(|(i, d)| {
-                    format!(
-                        "{{\"index\":{i},\"kind\":{},\"x_mm\":{:.3},\"y_mm\":{:.3},\"w_mm\":{:.3},\"h_mm\":{:.3},\"text\":{}}}",
-                        q(d.kind),
-                        d.x_mm,
-                        d.y_mm,
-                        d.w_mm,
-                        d.h_mm,
-                        q(&d.text)
-                    )
-                })
-                .collect();
-            ok(&format!("\"drawings\":[{}]", items.join(",")))
-        }
-        "edit_drawing" => {
-            let Some(index) = o.num("index") else { return ops::err("index がありません") };
-            let e = typeset::DrawingEdit {
-                x_mm: o.num("x_mm").map(|v| v as f32),
-                y_mm: o.num("y_mm").map(|v| v as f32),
-                w_mm: o.num("w_mm").map(|v| v as f32),
-                h_mm: o.num("h_mm").map(|v| v as f32),
-                text: o.str("text"),
-                at: None,
-                wrap: None,
-                format: None,
-            };
-            drawing_step(w, |w| w.doc.edit_drawing(index as usize, &e), index)
-        }
-        "drawing_boxes" => {
-            let items: Vec<String> = w
-                .drawing_boxes
-                .iter()
-                .map(|b| {
-                    let [x, y, bw, bh] = w.drawing_rect(b);
-                    format!(
-                        "{{\"kind\":\"{}\",\"index\":{},\"page\":{},\"x_mm\":{:.3},\"y_mm\":{:.3},\"w_mm\":{:.3},\"h_mm\":{:.3},\"px\":[{:.1},{:.1}],\"behind\":{}}}",
-                        kind_name(b.kind),
-                        b.index,
-                        b.page,
-                        b.x_mm,
-                        b.y_mm,
-                        b.w_mm,
-                        b.h_mm,
-                        w.page_box().px_x(x + bw / 2.0),
-                        w.page_box().px_y(y + bh / 2.0),
-                        b.behind
-                    )
-                })
-                .collect();
-            ok(&format!("\"drawing_boxes\":[{}],\"picked\":{},\"picked_group\":{:?}", items.join(","), w.draw_sel.map_or("null".to_string(), |(k, i)| format!("{{\"kind\":\"{}\",\"index\":{i}}}", kind_name(k))), w.draw_grp))
-        }
-        "drag" => {
-            let (Some(fx), Some(fy), Some(tx), Some(ty)) = (o.num("from_x"), o.num("from_y"), o.num("to_x"), o.num("to_y")) else {
-                return ops::err("from_x、from_y、to_x、to_y がありません(px)");
-            };
-            w.drag_for_check((fx as f32, fy as f32), (tx as f32, ty as f32));
-            ok("")
-        }
+        "export" => verbs::export(w, o),
+        "format" => verbs::format(w),
+        "set_format" => verbs::set_format(w, o),
+        "outline" => verbs::outline(w),
+        "read_blocks" => verbs::read_blocks(w, o),
+        "replace_blocks" => verbs::replace_blocks(w, o),
+        "format_blocks" => verbs::format_blocks(w, o),
+        "insert_blocks" => verbs::insert_blocks(w, o),
+        "delete_blocks" => verbs::delete_blocks(w, o),
+        "drawings" => verbs::drawings(w),
+        "edit_drawing" => verbs::edit_drawing(w, o),
+        "drawing_boxes" => verbs::drawing_boxes(w),
+        "drag" => verbs::drag(w, o),
         "delete_picked" => {
             if w.drawing_delete_selected() {
                 ok("")
@@ -673,110 +210,11 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 ops::err("選んだ図形がありません")
             }
         }
-        "delete_drawing" => {
-            let Some(index) = o.num("index") else { return ops::err("index がありません") };
-            drawing_step(w, |w| w.doc.delete_drawing(index as usize), index)
-        }
-        "find" => {
-            let Some(text) = o.str("text") else { return ops::err("text がありません") };
-            let hits: Vec<String> = typeset::blocks::find(&w.doc, &text)
-                .iter()
-                .map(|(i, around)| format!("{{\"index\":{i},\"around\":{}}}", q(around)))
-                .collect();
-            ok(&format!("\"hits\":[{}]", hits.join(",")))
-        }
-        // 記入欄をまとめて入れる。values は [[名前, 値], …]。無い名前は missing に返す
-        "fill_fields" => {
-            let Some(rows) = o.grid("values") else { return ops::err("values がありません([[名前, 値], …])") };
-            let mut pairs: Vec<(String, String)> = Vec::new();
-            for r in &rows {
-                match (r.first(), r.get(1)) {
-                    (Some(ops::J::S(n)), Some(v)) => {
-                        let v = match v {
-                            ops::J::S(s) => s.clone(),
-                            other => other.to_json().trim_matches('"').to_string(),
-                        };
-                        pairs.push((n.clone(), v));
-                    }
-                    _ => return ops::err("values の各行は [名前, 値] です"),
-                }
-            }
-            one_step(w, |w| {
-                let mut filled = 0usize;
-                let mut missing: Vec<String> = Vec::new();
-                for (n, v) in &pairs {
-                    let k = fill_named(&mut w.doc, n, v);
-                    if k == 0 {
-                        missing.push(q(n));
-                    } else {
-                        filled += k;
-                    }
-                }
-                Ok(format!("\"filled\":{filled},\"missing\":[{}]", missing.join(",")))
-            })
-        }
+        "delete_drawing" => verbs::delete_drawing(w, o),
+        "find" => verbs::find(w, o),
+        "fill_fields" => verbs::fill_fields(w, o),
         "end" => ok(""),
         other => ops::err(&format!("知らない動詞です: {other}")),
-    }
-}
-
-/// **書き替えの1手。** 控えを取ってから直し、断ったら控えを捨てる(断った
-/// 要求の控えが残ると、次の Ctrl+Z がそれを戻して見た目が変わらない)
-fn one_step(w: &mut Writer, f: impl FnOnce(&mut Writer) -> Result<String, String>) -> String {
-    let (depth, was) = (w.undo_stack.len(), w.acted);
-    w.checkpoint(false);
-    let held = w.hold_caret();
-    match f(w) {
-        Ok(body) => {
-            w.after_block_edit(held);
-            ok(&body)
-        }
-        Err(e) => {
-            drop_checkpoint(w, depth, was);
-            ops::err(&e)
-        }
-    }
-}
-
-/// Fills the fields named `name`: the content controls of a docx, else the fill-in fields of an
-/// ODF document. The number filled
-fn fill_named(doc: &mut Document, name: &str, value: &str) -> usize {
-    match doc.set_sdt_text(name, value) {
-        0 => doc.odf_fill(name, value),
-        n => n,
-    }
-}
-
-/// Takes back the checkpoint a refused edit took (only that one: inside a macro's
-/// group the checkpoint of the earlier edits stays)
-fn drop_checkpoint(w: &mut Writer, depth: usize, was_acted: bool) {
-    if w.undo_stack.len() > depth {
-        w.undo_stack.pop();
-    }
-    w.acted = was_acted;
-}
-
-/// One change of a drawing, as one step that Ctrl+Z takes back
-/// `anchor`, `inline`, or `child:N` (the N-th shape of the group the number names)
-fn kind_name(k: paper::BoxKind) -> String {
-    match k {
-        paper::BoxKind::Anchor => "anchor".into(),
-        paper::BoxKind::Inline => "inline".into(),
-        paper::BoxKind::Child(n) => format!("child:{n}"),
-        paper::BoxKind::HeadFoot(footer, _) => (if footer { "footer" } else { "header" }).into(),
-    }
-}
-
-fn drawing_step(w: &mut Writer, f: impl FnOnce(&mut Writer) -> bool, index: f64) -> String {
-    let (depth, was) = (w.undo_stack.len(), w.acted);
-    w.checkpoint(false);
-    if f(w) {
-        w.dirty = true;
-        w.lay();
-        ok("")
-    } else {
-        drop_checkpoint(w, depth, was);
-        ops::err(&format!("{index} 番の図形がありません"))
     }
 }
 
@@ -831,7 +269,7 @@ impl Writer {
         }
     }
 
-    /// ブロックの語彙で文書を書き替えた後の整え(画面の字・書きかけの印・組み直し)
+    /// After a change made to the document itself: the text of the editor, the unsaved mark, the layout
     pub(crate) fn after_block_edit(&mut self, held: crate::doc::HeldCaret) {
         self.take_text_again(held);
         self.dirty = true;
@@ -866,10 +304,10 @@ mod tests {
             assert!(r.contains("変わっています"), "古い照合の字を断らない: {r}");
             let r = crate::rpc::handle(this, r#"{"cmd":"insert_blocks","at":99,"adoc":"x\n"}"#);
             assert!(r.contains("範囲の外"), "範囲の外を断らない: {r}");
-            // Ctrl+Z 1手で戻る
+            // One Ctrl+Z takes it back
             this.undo_step();
             assert!(!this.doc.body_text().contains("受注は4件"), "1手で戻らない");
-            // 前の操作の印(acted)が残っていても、受け口の要求は自分の一手として控える
+            // A request is a step of its own, even when `acted` is left from the step before
             this.acted = true;
             let r = crate::rpc::handle(this, r#"{"cmd":"replace_blocks","from":2,"to":2,"adoc":"受注は9件。\n"}"#);
             assert!(r.contains("\"replaced\":1"), "{r}");
