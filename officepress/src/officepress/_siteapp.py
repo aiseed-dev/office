@@ -20,6 +20,7 @@ The labels are Japanese in one table (`T`): officework.flet has no translation o
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as _dt
 import html
 import os
@@ -3245,6 +3246,38 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             self.show_list()
 
 
+def windows_language() -> str:
+    """The display language of Windows, in the form of LANG ("ja_JP"); "" when it is not known."""
+    import ctypes
+    import locale
+    return locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "")
+
+
+@contextlib.contextmanager
+def window_for_windows():
+    """Two things that aiseed office does not do by itself on Windows (0.1.0-alpha.24). Its
+    program is a console program, so that a black window opens beside its own; and its language is
+    the one of LANG, which Windows does not have, so that the editor is in English on every PC."""
+    if os.name != "nt":
+        yield
+        return
+    start = asyncio.create_subprocess_exec
+
+    async def create(*args, env=None, **kw):
+        env = dict(os.environ if env is None else env)
+        if not any(env.get(k) for k in ("LC_ALL", "LC_MESSAGES", "LANG")):
+            language = windows_language()
+            if language:
+                env["LANG"] = language
+        return await start(*args, env=env, **{**_site.NO_CONSOLE, **kw})
+
+    asyncio.create_subprocess_exec = create     # `officework.flet.run` starts the window with it
+    try:
+        yield
+    finally:
+        asyncio.create_subprocess_exec = start
+
+
 def run_app(folder: str | None = None):
     """Starts the app in the aiseed office window."""
     global cv, ft
@@ -3256,7 +3289,8 @@ def run_app(folder: str | None = None):
     async def main(page):
         await SiteApp(page, folder).start()
 
-    ow.run(main)
+    with window_for_windows():
+        ow.run(main)
 
 
 def main(argv: list | None = None) -> int:

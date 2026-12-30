@@ -5,6 +5,7 @@
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_app.py
 import datetime
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -183,6 +184,42 @@ finally:
     site.NO_CONSOLE.clear()
     site.NO_CONSOLE.update(site_flags)
 check(len(flags) >= 3 and all(f == 0x08000000 for _c, f in flags), flags)
+# the window of aiseed office starts without a console, in the language of Windows
+import asyncio
+started, real_start, real_lang, real_name = [], asyncio.create_subprocess_exec, app.windows_language, os.name
+
+
+async def start_window(*args, **kw):
+    started.append((args, kw))
+
+
+def start_as(name, env):
+    os.name = name
+    try:
+        with app.window_for_windows():
+            create = asyncio.create_subprocess_exec
+    finally:
+        os.name = real_name
+    asyncio.run(create("window", "tcp://x", env=env))
+    return started[-1]
+
+
+site.NO_CONSOLE["creationflags"] = 0x08000000
+asyncio.create_subprocess_exec, app.windows_language = start_window, lambda: "ja_JP"
+try:
+    check(start_as("nt", {"A": "1"}) == (("window", "tcp://x"), {"env": {"A": "1", "LANG": "ja_JP"},
+                                                                 "creationflags": 0x08000000}), started)
+    check(start_as("nt", {"LANG": "de_DE"})[1]["env"] == {"LANG": "de_DE"}, "a language that is set stays")
+    app.windows_language = lambda: ""
+    check(start_as("nt", {})[1]["env"] == {}, "an unknown language")
+    check(start_as("posix", {}) == (("window", "tcp://x"), {"env": {}}), "nothing changes on the other systems")
+    check(asyncio.create_subprocess_exec is start_window, "it is put back")
+finally:
+    asyncio.create_subprocess_exec, app.windows_language = real_start, real_lang
+    site.NO_CONSOLE.clear()
+    site.NO_CONSOLE.update(site_flags)
+if os.name == "nt":
+    check(re.fullmatch(r"[a-z]{2,3}_\w+", app.windows_language()), app.windows_language())
 # the git of the package for Windows comes first on PATH, and only there
 pack, real_prefix, real_name, real_path = os.path.join(root, "pack"), sys.prefix, os.name, os.environ["PATH"]
 own = os.path.join(pack, "git", "cmd")
