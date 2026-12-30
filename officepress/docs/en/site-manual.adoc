@@ -41,7 +41,9 @@ Without Homebrew, open the two `.dmg` files of the Releases page and put the app
 
 On Windows (64-bit), download `officepress-<version>-windows-x86_64-setup.exe` from the https://github.com/aiseed-dev/office/releases[Releases page] and open it.
 
-. The installer is not signed, so Windows shows "Windows protected your PC". Check that the file is from the Releases page, then press *More info* and *Run anyway*.
+. The installer is not signed, so Edge and Windows show a warning. Check that the file is from the Releases page before you go on.
+** Edge says that the file is not commonly downloaded. In the list of downloads, press *…* of the file and *Keep*, then the arrow next to *Delete* and *Keep anyway*.
+** When Windows shows "Windows protected your PC", press *More info* and *Run anyway*.
 . Choose the language and follow the pages. Administrator rights are not needed.
 . On the last page, OfficePress starts when you press *Finish*. Later, start it from the Start menu.
 
