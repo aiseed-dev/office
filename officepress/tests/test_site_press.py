@@ -70,7 +70,7 @@ all_plugins = [p.id for p in site.list_plugins(pc)]
 sections = [m[0] for m in app.menu_for(False, True)]
 
 edition._PRESS = True
-check(edition.name() == "aiseed press" and app.t("up_now", version="1") == "お使いの版は aiseed press 1 です。", app.t("up_now", version="1"))
+check(edition.name() == "aiseed press Personal" and app.t("up_now", version="1") == "お使いの版は aiseed press Personal 1 です。", app.t("up_now", version="1"))
 check(app.is_site(pc) and not app.is_site(team), "only the site of one person")
 left = [m[0] for m in app.menu_for(False, True)]
 check(left == [x for x in sections if x not in edition.NO_SECTIONS] and len(left) == len(sections) - 4, left)

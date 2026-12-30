@@ -27,7 +27,7 @@ from xml.sax.saxutils import quoteattr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-PRESS = "aiseed press"
+PRESS = "aiseed press Personal"
 ICON = os.path.join(HERE, "icons", "hicolor", "512x512", "dev.aiseed.officepress.png")
 ASSETS = {"StoreLogo": 50, "Square44x44Logo": 44, "Square150x150Logo": 150}
 
@@ -40,7 +40,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
     IgnorableNamespaces="uap uap11 rescap">
   <Identity Name={identity} Publisher={publisher} Version="{version}" ProcessorArchitecture="x64"/>
   <Properties>
-    <DisplayName>aiseed press</DisplayName>
+    <DisplayName>aiseed press Personal</DisplayName>
     <PublisherDisplayName>{publisher_name}</PublisherDisplayName>
     <Logo>assets\\StoreLogo.png</Logo>
   </Properties>
@@ -54,7 +54,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
   <Applications>
     <Application Id="AiseedPress" Executable="python\\pythonw.exe" EntryPoint="Windows.FullTrustApplication"
         uap11:Parameters="-X utf8 -I -m officepress app">
-      <uap:VisualElements DisplayName="aiseed press" Description="自分のサイトを作り、公開するファイルを書き出すアプリ"
+      <uap:VisualElements DisplayName="aiseed press Personal" Description="自分のサイトを作り、公開するファイルを書き出すアプリ"
           BackgroundColor="transparent" Square150x150Logo="assets\\Square150x150Logo.png"
           Square44x44Logo="assets\\Square44x44Logo.png"/>
     </Application>

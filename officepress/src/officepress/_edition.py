@@ -1,4 +1,4 @@
-"""aiseed press: the same program with fewer screens, for the Microsoft Store.
+"""aiseed press Personal: the same program with fewer screens, for the Microsoft Store.
 
 It is for the site of one person and asks for no key and no token: the site is written into a
 folder, and the writer drags that folder to the page of Cloudflare. A site folder is the same in
@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import sys
 
-PRESS = "aiseed press"
+PRESS = "aiseed press Personal"
 # What needs a server or a token
 NO_SECTIONS = ("comments", "contact", "products", "orders")
 NO_SCREENS = ("members",)

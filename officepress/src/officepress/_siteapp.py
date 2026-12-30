@@ -248,7 +248,7 @@ T = {
     # aiseed press: the site goes into a folder, and the writer publishes it by hand
     "publish_draft_press": "この投稿は下書きです。「この内容で書き出す」を押すと、公開済みに変えて、書き出すファイルに入れます。",
     "do_publish_press": "この内容で書き出す", "p_publish_press": "書き出しています…",
-    "not_a_site_press": "このフォルダーは、aiseed press のサイトではありません。最初の準備を進めてください。",
+    "not_a_site_press": "このフォルダーは、aiseed press Personal のサイトではありません。最初の準備を進めてください。",
     "p2_press": "2. サイトを公開する",
     "p2_help_press": "「公開」を押すと、公開するファイルをこの PC のフォルダーに書き出します。"
                      "そのフォルダーを Cloudflare の画面にドラッグすると、サイトが公開されます。Cloudflare の無料のアカウントが要ります。",
