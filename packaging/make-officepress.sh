@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Builds the .deb of OfficePress (the app that makes and manages websites).
+# Builds the .deb of aiseed press (the app that makes and manages websites).
 #
 #   packaging/make-officepress.sh <officepress wheel> [<folder of wheels>]
 #
 # The wheel is the one of officepress/ (`pipx run build officepress`). The parts it needs
 # (officework, flet, cf-publish) come from PyPI, or, when a folder of wheels is given, only from
-# that folder. The result is packaging/out/officepress_<version>_amd64.deb.
+# that folder. The result is packaging/out/aiseed-press_<version>_amd64.deb.
+# The app had the name OfficePress up to 0.1.0a3. The command and /opt/officepress keep that name,
+# because the settings of the servers have them.
 #
 # The package carries a Python of its own in /opt/officepress/python (decided on 2026-12-26):
-# OfficePress is a finished program and its users add nothing to that Python. aiseed office
+# aiseed press is a finished program and its users add nothing to that Python. aiseed office
 # carries none, because its users choose the Python of their macros (packaging/make-linux.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -30,7 +32,7 @@ DEB="$OUT/deb-officepress"
 APP="$DEB/opt/officepress"
 PY="$APP/python"
 
-echo "== OfficePress ${VER}"
+echo "== aiseed press ${VER}"
 case "$(basename "$WHEEL")" in
   "officepress-${VER}-"*) ;;
   *) echo "error: $WHEEL is not version $VER (officepress/pyproject.toml)" >&2; exit 1;;
@@ -46,10 +48,10 @@ if [ ! -f "$PY_TGZ" ]; then
 fi
 echo "${PY_SHA}  ${PY_TGZ}" | sha256sum -c --quiet
 rm -rf "$DEB"
-mkdir -p "$APP" "$DEB/DEBIAN" "$DEB/usr/bin" "$DEB/usr/share/applications" "$DEB/usr/share/doc/officepress"
+mkdir -p "$APP" "$DEB/DEBIAN" "$DEB/usr/bin" "$DEB/usr/share/applications" "$DEB/usr/share/doc/aiseed-press"
 tar xzf "$PY_TGZ" -C "$APP"
 
-# ---- 2. OfficePress and what it needs ------------------------------------------
+# ---- 2. aiseed press and what it needs ------------------------------------------
 echo "-- install the wheels"
 FROM=()
 [ -z "$WHEELS" ] || FROM=(--no-index --find-links "$WHEELS")
@@ -82,7 +84,7 @@ chmod 755 "$DEB/usr/bin/officepress"
 cat > "$DEB/usr/share/applications/dev.aiseed.officepress.desktop" <<'DESK'
 [Desktop Entry]
 Type=Application
-Name=OfficePress
+Name=aiseed press
 Comment=Write and publish a website
 Comment[ja]=Web サイトを書いて公開する
 Exec=/usr/bin/officepress app
@@ -98,9 +100,9 @@ for s in 16 22 24 32 48 64 128 256 512; do
 done
 install -D -m 644 packaging/icons/dev.aiseed.officepress.svg \
   "$DEB/usr/share/icons/hicolor/scalable/apps/dev.aiseed.officepress.svg"
-cp officepress/LICENSE "$DEB/usr/share/doc/officepress/copyright"
-cp officepress/CHANGELOG.md officepress/CHANGELOG.ja.md officepress/docs/en/site-manual.adoc "$DEB/usr/share/doc/officepress/"
-cp officepress/docs/ja/site-manual.adoc "$DEB/usr/share/doc/officepress/site-manual.ja.adoc"
+cp officepress/LICENSE "$DEB/usr/share/doc/aiseed-press/copyright"
+cp officepress/CHANGELOG.md officepress/CHANGELOG.ja.md officepress/docs/en/site-manual.adoc "$DEB/usr/share/doc/aiseed-press/"
+cp officepress/docs/ja/site-manual.adoc "$DEB/usr/share/doc/aiseed-press/site-manual.ja.adoc"
 
 # ---- 4. the apt repository --------------------------------------------------------
 # The same repository as aiseed office. Its .deb owns the two files; on a machine without aiseed
@@ -138,7 +140,7 @@ chmod 755 "$DEB/DEBIAN/postinst" "$DEB/DEBIAN/postrm"
 # (apt install --no-install-recommends). alpha.19 has what the editor of the app uses.
 SIZE=$(du -sk --exclude=DEBIAN "$DEB" | cut -f1)
 cat > "$DEB/DEBIAN/control" <<CTRL
-Package: officepress
+Package: aiseed-press
 Version: ${DEBVER}
 Section: web
 Priority: optional
@@ -147,14 +149,16 @@ Installed-Size: ${SIZE}
 Depends: libc6 (>= 2.35), git, openssh-client, ca-certificates, openssl
 Recommends: aiseed-office (>= 0.1.0~alpha.19)
 Suggests: openssh-server
+Conflicts: officepress
+Replaces: officepress
 Maintainer: aiseed-dev <https://github.com/aiseed-dev/office>
 Homepage: https://github.com/aiseed-dev/office/tree/main/officepress
-Description: OfficePress - write, manage and publish a website
+Description: aiseed press - write, manage and publish a website
  Makes a website from a folder of Markdown, AsciiDoc and HTML pages. One person can
  publish from the PC to Cloudflare Pages, and a team can share the site on its own
  web server. The app runs in the window of aiseed office.
 CTRL
 # the folders of the package are readable by everybody, whatever the umask of the build is
 chmod -R u+rwX,go+rX,go-w "$DEB"
-dpkg-deb --build --root-owner-group "$DEB" "$OUT/officepress_${VER}_amd64.deb" > /dev/null
-echo "== $OUT/officepress_${VER}_amd64.deb"
+dpkg-deb --build --root-owner-group "$DEB" "$OUT/aiseed-press_${VER}_amd64.deb" > /dev/null
+echo "== $OUT/aiseed-press_${VER}_amd64.deb"

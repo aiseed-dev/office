@@ -1,10 +1,10 @@
-﻿; The setup.exe of OfficePress for Windows (Inno Setup). It is started by
+﻿; The setup.exe of aiseed press for Windows (Inno Setup). It is started by
 ; packaging/make-officepress-windows.sh:
 ;
 ;   ISCC.exe /DVersion=<version> /DSrc=<folder> /DOffice=<setup.exe of aiseed office> packaging\windows\officepress.iss
 ;
 ; As for aiseed office (aiseed-office.iss): no rights of an administrator are needed, the place is
-; %LOCALAPPDATA%\Programs\OfficePress, and nothing is signed, so SmartScreen shows a warning.
+; %LOCALAPPDATA%\Programs\aiseed press, and nothing is signed, so SmartScreen shows a warning.
 
 #ifndef Version
   #error "/DVersion= is needed"
@@ -19,18 +19,18 @@
 [Setup]
 ; Never change the AppId: an update finds the installed version with it
 AppId={{92932305-0331-4E2A-920F-DF210AFBBC48}
-AppName=OfficePress
+AppName=aiseed press
 AppVersion={#Version}
 AppPublisher=aiseed-dev
 AppPublisherURL=https://github.com/aiseed-dev/office/tree/main/officepress
-DefaultDirName={autopf}\OfficePress
+DefaultDirName={autopf}\aiseed press
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\out
-OutputBaseFilename=officepress-{#Version}-windows-x86_64-setup
+OutputBaseFilename=aiseed-press-{#Version}-windows-x86_64-setup
 SetupIconFile=..\icons\dev.aiseed.officepress.ico
 UninstallDisplayIcon={app}\dev.aiseed.officepress.ico
 Compression=lzma2/max
@@ -42,8 +42,8 @@ Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-ja.InstallingOffice=aiseed office を入れています(OfficePress の画面に使います)...
-en.InstallingOffice=Installing aiseed office (OfficePress runs in its window)...
+ja.InstallingOffice=aiseed office を入れています(aiseed press の画面に使います)...
+en.InstallingOffice=Installing aiseed office (aiseed press runs in its window)...
 ja.NoOffice=aiseed office を入れられませんでした。次のページからダウンロードして入れてください。
 en.NoOffice=aiseed office could not be installed. Please download it from this page and install it.
 
@@ -51,6 +51,9 @@ en.NoOffice=aiseed office could not be installed. Please download it from this p
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [InstallDelete]
+; Up to 0.1.0a3 the app had the name OfficePress. An update stays in the folder it has
+Type: files; Name: "{autoprograms}\OfficePress.lnk"
+Type: files; Name: "{autodesktop}\OfficePress.lnk"
 ; An update puts new folders in place of the old ones: a module that is gone must not stay
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\git"
@@ -61,11 +64,11 @@ Source: "{#Office}"; DestDir: "{tmp}"; DestName: "aiseed-office-setup.exe"; Flag
 
 [Icons]
 ; pythonw.exe has no black window. The working folder is the home folder: the app looks for a site there
-Name: "{autoprograms}\OfficePress"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 -I -m officepress app"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\dev.aiseed.officepress.ico"
-Name: "{autodesktop}\OfficePress"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 -I -m officepress app"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\dev.aiseed.officepress.ico"; Tasks: desktopicon
+Name: "{autoprograms}\aiseed press"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 -I -m officepress app"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\dev.aiseed.officepress.ico"
+Name: "{autodesktop}\aiseed press"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 -I -m officepress app"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\dev.aiseed.officepress.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 -I -m officepress app"; WorkingDir: "{%USERPROFILE}"; Description: "{cm:LaunchProgram,OfficePress}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 -I -m officepress app"; WorkingDir: "{%USERPROFILE}"; Description: "{cm:LaunchProgram,aiseed press}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; What Python wrote there. The sites and the settings of the user are in other folders and stay

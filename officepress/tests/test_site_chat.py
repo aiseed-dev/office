@@ -1,6 +1,6 @@
 # Tests of the plugin チャットへの通知: its settings, what each service gets, and that no secret and nothing
 # that the visitor wrote gets out. A web server of the test plays the services; no network is used.
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_chat.py
 import http.client
 import http.server

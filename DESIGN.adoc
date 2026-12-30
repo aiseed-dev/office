@@ -10844,12 +10844,17 @@ Windows の `setup.exe` には署名が無いので、Edge と Windows が警告
 発注者のアカウントは個人の物です。Store のポリシー(7.20 の 10.8.3 と 10.14)では、個人のアカウントから、API の秘密キーなどが主な機能に要るアプリを出せません。
 発注者は「aiseed press にして個人用だけ出せばどうなのですか」と言い、続けて「作り始めて」と言いました。個人用のほかは専門の人が関わるので Store は要らないこと、個人用にはトークンが無い方がよいことも確かめました。
 
-* aiseed press は、OfficePress と同じコードで、出す画面だけが違います。パッケージの Python のフォルダーにある `officepress-app` に `aiseed press Personal` と書いてあると、`_edition.press()` が真になります。
+* Store の版は、全部の機能がある版と同じコードで、出す画面だけが違います。パッケージの Python のフォルダーにある `officepress-app` に `store` と書いてあると、`_edition.store()` が真になります。
 * 入れない物は、チーム、コメント、お問い合わせフォーム、会員、ショップ、メールアドレスの本人確認、チャットへの通知です。どれも、サーバーかトークンが要ります。
 * 「公開」は、サイトを `<サイトのフォルダー>-公開用` に書き出します。書く人が、そのフォルダーを Cloudflare の画面にドラッグします。画面で受け付けるのは 1,000 ファイル、1 ファイル 25MB までなので、超えたら知らせます。
-* `サイト.toml` は OfficePress の個人用と同じです。後から OfficePress に移ると、同じフォルダーをトークンで公開できます。
+* `サイト.toml` は、全部の機能がある版の個人用と同じです。後からその版に移ると、同じフォルダーをトークンで公開できます。
 * 更新は Store が入れるので、「更新を確認」のボタンは出しません。
 * パッケージは `packaging/make_press_msix.py` が作ります。aiseed office と git を中に入れます。Store の版の番号は 0 で始められないので、0.1.0a3 は 1.1.3.0 にします。
 
-発注者は「aiseed office に aiseed press でいいのかも」「aiseed press のpersonal版ということでいいのでは」と言いました。Store に出す版の名前は「aiseed press Personal」にします。
-OfficePress は、名前を aiseed press に変える方向です。Store で名前を予約できることを確かめてから変えます。コマンドと Python の名前(`officepress`)は、動いているサーバーの設定が止まらないように残します。
+発注者は「aiseed office に aiseed press でいいのかも」「aiseed press のpersonal版ということでいいのでは」と言い、Store で「aiseed press」の名前を予約しました。
+
+* OfficePress の名前を aiseed press に変えます。Store の版も名前は同じで、説明に「個人用」と書きます。Store のパッケージの表示名は、予約した名前と同じにする決まりだからです。
+* 予約は 3 か月で切れます。2027-03-30 までに Store で公開します。
+* apt と Homebrew のパッケージは `aiseed-press` にします。まだ使っている人がいないので、apt に移行用のパッケージは作りません。`aiseed-press` を入れると、前の `officepress` は外れます。Homebrew は、tap の `cask_renames.json` が前の名前をつなぎます。
+* コマンドと Python の名前(`officepress`)、`/opt/officepress`、設定のフォルダー、タグ `officepress-v*` は変えません。サーバーの `authorized_keys` と systemd の設定に書いてあるので、変えると止まります。
+* この節より前の節と、変更の記録の古い版は、当時の名前のままにします。

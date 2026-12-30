@@ -1,6 +1,6 @@
 # Tests of the contact forms: the files, the form-tags of Contact Form 7, the HTML, the checks, the
 # mails (a small SMTP server on this machine), the program that receives a form over HTTP, and the
-# messages over the forced command of ssh. Run by the OfficePress job of tests.yml. By hand:
+# messages over the forced command of ssh. Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_forms.py
 import email
 import email.policy

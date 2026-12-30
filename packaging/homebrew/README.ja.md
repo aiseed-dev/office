@@ -1,12 +1,12 @@
 # Homebrew の tap
 
-Mac では、aiseed office と OfficePress を Homebrew で入れます。
+Mac では、aiseed office と aiseed press を Homebrew で入れます。
 
 ```bash
-brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
+brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/aiseed-press
 ```
 
-Homebrew 6 は、名前を書いた cask だけを信用します。OfficePress は aiseed office を必要とするので、2 つとも書きます。
+Homebrew 6 は、名前を書いた cask だけを信用します。aiseed press は aiseed office を必要とするので、2 つとも書きます。
 
 ## 初めに 1 回だけすること
 
@@ -25,7 +25,7 @@ Homebrew 6 は、名前を書いた cask だけを信用します。OfficePress 
 
 ## ファイル
 
-- `make_casks.py`: cask を書きます。版は `.dmg` の名前から、ハッシュは中身から取ります。署名していない `.dmg` は断ります。
-- `../make-officepress-macos.sh`: `OfficePress.app` と `.dmg` を作ります。Mac で動かします。
+- `make_casks.py`: cask を書きます。版は `.dmg` の名前から、ハッシュは中身から取ります。署名していない `.dmg` は断ります。aiseed press の cask は、0.1.0a3 まで `officepress` という名前でした。`cask_renames.json` が新しい名前につなぎます。
+- `../make-officepress-macos.sh`: `aiseed press.app` と `.dmg` を作ります。Mac で動かします。
 
-OfficePress の `.dmg` を公開の前に試すときは、Actions > publish-officepress > Run workflow を押します。Mac で `.dmg` を作り、brew で両方を入れ、OfficePress に入っている Python でテストを動かします。画面の画像 `officepress-macos-screen` もできます。リリースはしません。
+aiseed press の `.dmg` を公開の前に試すときは、Actions > publish-officepress > Run workflow を押します。Mac で `.dmg` を作り、brew で両方を入れ、aiseed press に入っている Python でテストを動かします。画面の画像 `officepress-macos-screen` もできます。リリースはしません。

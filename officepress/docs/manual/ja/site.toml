@@ -1,4 +1,4 @@
-タイトル = "OfficePress の手引き"
+タイトル = "aiseed press の手引き"
 説明 = "書いたページを、Web サイトとして公開するアプリの使い方です。"
 URL = "https://aiai.aiseed.dev/officepress/"
 出力 = "公開"
@@ -9,5 +9,5 @@ URL = "https://aiai.aiseed.dev/officepress/"
 "投稿を書いて公開する" = "write.adoc"
 
 [メニュー2]
-"OfficePress の紹介" = "https://aiai.aiseed.dev/shoukai/officepress.html"
+"aiseed press の紹介" = "https://aiai.aiseed.dev/shoukai/officepress.html"
 "aiai.aiseed.dev" = "https://aiai.aiseed.dev/"

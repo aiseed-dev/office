@@ -40,7 +40,7 @@ _ATTR = re.compile(r'([^\s="]+)\s*=\s*"([^"]*)"')
 # a balloon in the source of a page (`speakers` and the list of the used pictures)
 IN_SOURCE = re.compile(r"【[ \u3000]*ふきだし([^【】\n]*)】")
 
-# `--accent`, `--line` and `--panel` are the colours of the designs that come with OfficePress.
+# `--accent`, `--line` and `--panel` are the colours of the designs that come with aiseed press.
 # A rule of the design for `.entry .op-faq` (two names) is stronger than these.
 STYLE = """<style>
 .op-accordion,.op-steps,.op-faq,.op-balloon{--op-accent:var(--accent,#2271b1);--op-line:var(--line,#d5d9dd);--op-panel:var(--panel,#f4f6f8);margin:1.5rem 0}

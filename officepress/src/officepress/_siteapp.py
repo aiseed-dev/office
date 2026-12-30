@@ -245,12 +245,12 @@ T = {
     "p_save_personal": "保存しています…",
     "trashed_ok_personal": "ゴミ箱に移しました。一覧の上の「ゴミ箱」から戻せます。サイトからは、次に公開したときに消えます。",
     "name_help_personal": "履歴に出る名前です。この PC のこのサイトだけに記録します。",
-    # aiseed press: the site goes into a folder, and the writer publishes it by hand
-    "publish_draft_press": "この投稿は下書きです。「この内容で書き出す」を押すと、公開済みに変えて、書き出すファイルに入れます。",
-    "do_publish_press": "この内容で書き出す", "p_publish_press": "書き出しています…",
-    "not_a_site_press": "このフォルダーは、aiseed press Personal のサイトではありません。最初の準備を進めてください。",
-    "p2_press": "2. サイトを公開する",
-    "p2_help_press": "「公開」を押すと、公開するファイルをこの PC のフォルダーに書き出します。"
+    # the edition of the Store: the site goes into a folder, and the writer publishes it by hand
+    "publish_draft_store": "この投稿は下書きです。「この内容で書き出す」を押すと、公開済みに変えて、書き出すファイルに入れます。",
+    "do_publish_store": "この内容で書き出す", "p_publish_store": "書き出しています…",
+    "not_a_site_store": "このフォルダーは、このアプリのサイトではありません。最初の準備を進めてください。",
+    "p2_store": "2. サイトを公開する",
+    "p2_help_store": "「公開」を押すと、公開するファイルをこの PC のフォルダーに書き出します。"
                      "そのフォルダーを Cloudflare の画面にドラッグすると、サイトが公開されます。Cloudflare の無料のアカウントが要ります。",
     "f_address": "サイトのアドレス(Cloudflare に出たアドレスと違うときは、直します)", "address_btn": "アドレスを変える",
     "address_ok": "アドレスを {address} にしました。もう一度「公開」を押して、書き出してください。",
@@ -308,7 +308,7 @@ T.update(updateapp.T)
 
 
 def t(key: str, **kw) -> str:
-    s = T.get(key + "_press", T[key]) if edition.press() else T[key]
+    s = T.get(key + "_store", T[key]) if edition.store() else T[key]
     return s.format(**kw) if kw else s
 
 
@@ -411,7 +411,7 @@ def list_columns(width: float, pages: bool = False) -> list:
 
 
 # The menu at the left, in the order of WordPress: (section, icon, [(screen, label)]). What
-# OfficePress does not have is not shown.
+# the edition of the Store does not have is not shown.
 MENU = [
     ("dashboard", "DASHBOARD", [("dashboard", "m_home"), ("updates", "m_updates")]),
     ("posts", "PUSH_PIN", [("posts", "m_all_posts"), ("new_post", "m_add_post"),
@@ -440,7 +440,7 @@ SHOP_SECTIONS = ("products", "orders")
 def menu_for(limited: bool, shop: bool = False) -> list:
     """The menu, without the screens that the writer's role may not use. `shop`: the plugin ショップ is on."""
     menu = [m for m in MENU if shop or m[0] not in SHOP_SECTIONS]
-    if edition.press():
+    if edition.store():
         menu = [(sec, icon, [x for x in subs if x[0] not in edition.NO_SCREENS])
                 for sec, icon, subs in menu if sec not in edition.NO_SECTIONS]
     if not limited:
@@ -909,9 +909,9 @@ def is_personal_site(folder: str) -> bool:
 
 
 def is_site(folder: str) -> bool:
-    """True if the app can open the folder: a copy of a team's site (not in aiseed press), or a
+    """True if the app can open the folder: a copy of a team's site (not in the edition of the Store), or a
     site of one person."""
-    return is_personal_site(folder) or (not edition.press() and is_site_clone(folder))
+    return is_personal_site(folder) or (not edition.store() and is_site_clone(folder))
 
 
 def copy_text(text: str) -> bool:
@@ -981,7 +981,7 @@ def start_folder() -> str | None:
     return None
 
 
-NO_WINDOW = ("aiseed office が、この PC に入っていません。" + edition.name() + " の画面は、aiseed office のウィンドウで動きます。\n\n"
+NO_WINDOW = ("aiseed office が、この PC に入っていません。" + edition.NAME + " の画面は、aiseed office のウィンドウで動きます。\n\n"
              "%sは、次のページからダウンロードして入れてください。\n"
              "https://github.com/aiseed-dev/office/releases")
 
@@ -1008,19 +1008,19 @@ def show_problem(text: str):
     if sys.platform == "darwin":
         # the text goes in as an argument, so nothing in it is read as a script
         subprocess.run(["osascript", "-e", "on run argv", "-e",
-                        f'display dialog (item 1 of argv) with title "{edition.name()}" '
+                        f'display dialog (item 1 of argv) with title "{edition.NAME}" '
                         'buttons {"OK"} default button 1 with icon stop',
                         "-e", "end run", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return
     if sys.platform == "win32":
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, text, edition.name(), 0x10 | 0x10000)     # an error, in front
+        ctypes.windll.user32.MessageBoxW(None, text, edition.NAME, 0x10 | 0x10000)     # an error, in front
         return
     if sys.platform != "linux":
         return
-    for cmd in (["zenity", "--error", "--no-markup", "--title=OfficePress", "--width=420", "--text=" + text],
-                ["kdialog", "--title", "OfficePress", "--error", text],
-                ["notify-send", "--app-name=OfficePress", "OfficePress", text]):
+    for cmd in (["zenity", "--error", "--no-markup", "--title=" + edition.NAME, "--width=420", "--text=" + text],
+                ["kdialog", "--title", edition.NAME, "--error", text],
+                ["notify-send", "--app-name=" + edition.NAME, edition.NAME, text]):
         if shutil.which(cmd[0]) and subprocess.run(cmd, stdout=subprocess.DEVNULL,
                                                    stderr=subprocess.DEVNULL).returncode in (0, 1):
             return
@@ -1119,7 +1119,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.sides: list = []
         self.queue = ""                    # the file of received comments
         # the choice of the first setup: "personal" | "team"
-        self.mode = "personal" if edition.press() else ""
+        self.mode = "personal" if edition.store() else ""
         self.personal_values: dict = {}    # what was typed in the setup of a personal site
         self.cloudflare_msg = ("", None)
         self.cloudflare_ok = False
@@ -1392,7 +1392,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
 
     def setup_nav(self):
         ready = self.folder and is_site(self.folder)
-        self.open_screen("setup", t("setup_title"), nav=None if ready or edition.press() else [(t("mode_again"), self.go_mode)])
+        self.open_screen("setup", t("setup_title"), nav=None if ready or edition.store() else [(t("mode_again"), self.go_mode)])
 
     async def go_mode(self, _e=None):
         self.mode = ""
@@ -1441,21 +1441,21 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
                         color=ft.Colors.GREEN_800 if done else ft.Colors.GREY_600),
                 ft.Text(title, weight=ft.FontWeight.W_600)])] + controls, spacing=6)))
 
-        kept = not edition.press() and ops._cloudflare_present()
+        kept = not edition.store() and ops._cloudflare_present()
         step1 = [ft.Text(t("p1_help"), size=12), f["title"], f["name"], f["project"], f["folder"]]
         if not made:
             step1.append(ft.Row([self.btn(t("p1_btn"), self.do_personal_site)]))
         step2 = [ft.Text(t("p2_help"), size=12)]
         if kept:
             step2.append(ft.Text(t("p2_kept"), size=12))
-        if edition.press():
+        if edition.store():
             f["address"] = self.field(t("f_address"), s.url if made else "", width=520, disabled=not made)
             step2 += [f["address"], ft.Row([self.btn(t("address_btn"), self.do_address)])] if made else []
         else:
             step2 += [f["account"], f["token"],
                       ft.Row([self.btn(t("p2_btn"), self.do_cloudflare), self.btn(t("p2_open"), self.do_open_cloudflare)]),
                       ft.Text(self.cloudflare_msg[0], size=13, selectable=True, color=self.cloudflare_msg[1])]
-        done2 = bool(made and ops._read_state(self.folder)) if edition.press() else self.cloudflare_ok
+        done2 = bool(made and ops._read_state(self.folder)) if edition.store() else self.cloudflare_ok
         cards = [ft.Text(t("p_intro")), card(t("p1"), made, step1), card(t("p2"), done2, step2)]
         if made:
             cards.append(ft.Row([self.btn(t("go_list"), self.go_list)]))
@@ -3087,7 +3087,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.say(explain_publish(r) if good else "", "" if good else explain_publish(r))
 
     def show_exported(self, r):
-        """aiseed press: the site is in a folder, and the writer publishes it on the page of Cloudflare."""
+        """The edition of the Store: the site is in a folder, and the writer publishes it on the page of Cloudflare."""
         self.current = self.doc = None
         self.open_screen("", t("x_title"), nav=[(t("to_posts"), self.go("posts"))])
         self.say(t("x_done", articles=r.articles, pages=r.pages))
@@ -3386,7 +3386,7 @@ def main(argv: list | None = None) -> int:
     except Exception as e:
         if sys.stderr is not None:      # a terminal or the log of the desktop gets the traceback
             raise
-        show_problem(f"{edition.name()} を続けられませんでした。\n\n{type(e).__name__}: {e}")
+        show_problem(f"{edition.NAME} を続けられませんでした。\n\n{type(e).__name__}: {e}")
         return 1
     return 0
 

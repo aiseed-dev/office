@@ -227,7 +227,7 @@ def _template_files(name: str) -> list:
 
 
 def list_designs() -> list:
-    """The base designs that come with OfficePress, as `DesignInfo`."""
+    """The base designs that come with aiseed press, as `DesignInfo`."""
     return [DesignInfo(n, t, s, _template_files(n) + [DESIGN_NOTES]) for n, (t, s) in BASES.items()
             if os.path.isdir(os.path.join(TEMPLATES, n))]
 
@@ -291,7 +291,7 @@ def _same_file(path: str, data: bytes) -> bool:
 
 def _unchanged_base(root: str, notes: bool = False) -> str:
     """The name of the base design whose files `root` holds as they came, or "". With `notes` the
-    description for AI counts too: another version of OfficePress wrote it in other words, or
+    description for AI counts too: another version of aiseed press wrote it in other words, or
     somebody added to it."""
     if os.path.islink(root):
         return ""
@@ -408,7 +408,7 @@ def switch_design(folder: str, id: str) -> dict:
     """Changes the site to a design of `site_designs`: {"title", "kept"}. Only files are changed;
     nothing is recorded or published. A design that was made or changed for the site moves to
     `ほかのデザイン/` (`kept`, "" when there was none) and can be used again; a base design as it
-    came is only removed, because OfficePress has it."""
+    came is only removed, because aiseed press has it."""
     f = _site_folder(folder)
     want = _find_design(f, id)
     if want.active:
@@ -636,7 +636,7 @@ def notes_text(name: str | None = None) -> str:
     add("リンクが入っている印(`{カテゴリー}`、`{記事.カテゴリー}`、`{記事.タグ}` など)は、`a` の要素の中に書きません。`a` の中に `a` は入れられないためです。")
     add("カテゴリーとタグは、2 つ以上入ることがあります。")
     add("本文では、`.columns` と `.columns-2` から `.columns-4`(横に並べる列)、`.gallery`(画像の並び)、`.toc`、`.related` のクラスも使います。「ショップ」のプラグインを使うサイトでは、`.officepress-shop` の中に、`.price`(価格)、`.products`(商品の一覧)、`.shop_table`(お買い物カゴの表)、`.button`(ボタン)があります。元になるデザインの `style.css` に、書き方の例があります。")
-    add("書く人が「ブロックを追加」で入れるブロックには、`.op-accordion`(`details` と `summary` の並び)、`.op-steps`(`ol` の `li` と `.op-step-title`)、`.op-faq`(`dl` の `dt` と `dd`)、`.op-balloon`(`.op-balloon-who` と `.op-balloon-text`)のクラスがあります。見た目は OfficePress が付けます。色は、`style.css` の変数 `--accent`、`--line`、`--panel` があれば、それを使います。変えるときは、`.entry .op-faq` のように、クラスを 2 つ並べて書きます。\n")
+    add("書く人が「ブロックを追加」で入れるブロックには、`.op-accordion`(`details` と `summary` の並び)、`.op-steps`(`ol` の `li` と `.op-step-title`)、`.op-faq`(`dl` の `dt` と `dd`)、`.op-balloon`(`.op-balloon-who` と `.op-balloon-text`)のクラスがあります。見た目は aiseed press が付けます。色は、`style.css` の変数 `--accent`、`--line`、`--panel` があれば、それを使います。変えるときは、`.entry .op-faq` のように、クラスを 2 つ並べて書きます。\n")
     add("## 変えてよい物と、変えない物\n")
     add("変えてよい物:")
     add("- CSS の全部。")
@@ -911,7 +911,7 @@ def preview_design(folder: str, out: str | None = None, design: str | None = Non
 
 def add_commands(cmd):
     """Adds the commands to the parser of `_siteops.main` (`cmd` is its helper)."""
-    p = cmd("design-list", "the base designs that come with OfficePress; with a site folder, the designs it can use",
+    p = cmd("design-list", "the base designs that come with aiseed press; with a site folder, the designs it can use",
             folder=False)
     p.add_argument("folder", nargs="?", help="the site folder")
     p = cmd("design-switch", "change the design of the site; the design made for the site is kept in ほかのデザイン/",

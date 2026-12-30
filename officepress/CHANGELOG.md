@@ -1,6 +1,10 @@
-# Changes in OfficePress
+# Changes in aiseed press
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.ja.md)
+
+## Next version
+
+* The app has a new name: aiseed press. Up to 0.1.0a3 it was OfficePress. The names of the packages are `aiseed-press` for apt and Homebrew, and `aiseed-press-<version>-windows-x86_64-setup.exe` for Windows. With apt, `sudo apt install aiseed-press` takes the place of the old package. An update with Homebrew brings the app with the new name. On Windows, the new `setup.exe` takes the place of the old version. On a Mac without Homebrew, delete the old `OfficePress.app` after you copy the new app. The command `officepress`, the settings and the site folders stay as they are, so nothing has to be changed on a server.
 
 ## 0.1.0a3
 

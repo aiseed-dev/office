@@ -1,4 +1,4 @@
-"""Looks for a newer version of OfficePress on GitHub, when the writer presses 更新を確認.
+"""Looks for a newer version of aiseed press on GitHub, when the writer presses 更新を確認.
 
 Only then: nothing here runs at the start or by itself. Two plain requests ask which versions
 there are and whether the newest one has the file for this system. They say nothing about this
@@ -29,7 +29,8 @@ _VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:(a|b|rc)(\d{1,4}))?")
 FILES = {"linux": "_amd64.deb", "darwin": "-macos-arm64.dmg", "win32": "-windows-x86_64-setup.exe"}
 WHEEL = "-py3-none-any.whl"
 APT_SOURCE = "/etc/apt/sources.list.d/aiseed-office.sources"
-CASKS = ("/opt/homebrew/Caskroom/officepress", "/usr/local/Caskroom/officepress")
+# the cask had the name officepress up to 0.1.0a3
+CASKS = tuple(d + "/Caskroom/" + n for d in ("/opt/homebrew", "/usr/local") for n in ("aiseed-press", "officepress"))
 COMMANDS = {"apt": "sudo apt update && sudo apt upgrade", "brew": "brew update && brew upgrade"}
 
 

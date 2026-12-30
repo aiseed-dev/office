@@ -1,7 +1,7 @@
 # Tests of the screens of the site app (`SiteApp`, `run_app`) with the controls of flet and
 # without a window: a stand-in for the page and for the document, and clicks that call the
 # handlers of the controls. How a screen looks is not tested here.
-# It needs flet, and is skipped without it (not in GitHub Actions). Run by the OfficePress job
+# It needs flet, and is skipped without it (not in GitHub Actions). Run by the aiseed press job
 # of tests.yml. By hand:
 #   PYTHONPATH=officepress/src <a Python with flet> officepress/tests/test_site_screens.py
 import asyncio

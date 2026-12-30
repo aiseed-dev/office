@@ -863,7 +863,7 @@ def test_mail(to: str) -> None:
     config = mail_settings()
     if config is None:
         raise SiteError(f"メールを送る設定がありません({mail_file()})")
-    made = make_mail(forms.Mail(to=to, subject="OfficePress のメールの確認",
+    made = make_mail(forms.Mail(to=to, subject="aiseed press のメールの確認",
                                 body="このメールが届いていれば、お問い合わせフォームのメールも送れます。"), {}, config["差出人"])
     if made is None:
         raise SiteError(f"メールアドレスではありません: {to}")

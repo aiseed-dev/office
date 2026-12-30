@@ -219,7 +219,7 @@ Linux と macOS の道(CUPS)は変えていません。
 
 |`cargo test --workspace` |単体と結合の全部(エンジンの共有の型を触ったら `cargo check --workspace --all-targets` も)
 |`python -P pysheet/test_flet_draw.py`、`test_flet_windows.py` |flet-office の窓を開かない試験(Flet と officework の入った Python で)
-|`cd officepress; PYTHONPATH=src python -P tests/test_*.py` |OfficePress の窓を開かない試験(1 ファイルずつ)
+|`cd officepress; PYTHONPATH=src python -P tests/test_*.py` |aiseed press の窓を開かない試験(1 ファイルずつ)
 |`.venv/bin/python tools/manual_examples.py ja/commands` |手引きの Python の例を 1 つずつ別のフォルダーで動かす
 |`python3 tools/link_check.py` |利用者が読む文書のリンクの先があるか
 |`.venv/bin/python tools/screen_edit_test.py --docs <docx のフォルダー> --bin <アプリ> --out <結果>` |長い文書を実際のアプリで開き、マウスとキーで無作為に操作する。画面の絵、保存した内容、元に戻した結果を比べる(1 分で約 35 回、420 操作)。Linux だけ。公開の前と定期的に回す

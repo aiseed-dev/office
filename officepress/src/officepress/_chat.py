@@ -215,7 +215,7 @@ def send(folder: str, s, f, item: dict) -> dict:
     except SiteError as e:
         return {"チャット": str(e)[:300]}
     return _tell(c, f.id, (f"{s.title}: フォーム「{f.title}」に、メッセージが 1 件届きました。\n受信日時: {item['date']}\n"
-            "内容は、OfficePress の「受信メッセージ」で読めます。"),
+            "内容は、aiseed press の「受信メッセージ」で読めます。"),
         {"event": "form", "site": s.title, "url": s.url, "form": f.title, "form_id": f.id, "id": item["id"], "date": item["date"]})
 
 
@@ -225,7 +225,7 @@ def send_order(folder: str, s, o: dict) -> dict:
         c = load(folder)
     except SiteError as e:
         return {"チャット": str(e)[:300]}
-    return _tell(c, ORDERS, f"{s.title}: 新規注文が 1 件ありました。\nご注文番号: {o['id']}\n注文日時: {o['date']}\n内容は、OfficePress の「注文」で読めます。",
+    return _tell(c, ORDERS, f"{s.title}: 新規注文が 1 件ありました。\nご注文番号: {o['id']}\n注文日時: {o['date']}\n内容は、aiseed press の「注文」で読めます。",
                  {"event": "order", "site": s.title, "url": s.url, "id": o["id"], "date": o["date"]})
 
 
@@ -244,4 +244,4 @@ def _tell(c: Chat, of: str, text: str, event: dict) -> dict:
 
 def test(name: str) -> None:
     """Sends one notice with the settings of this account, to see if they work."""
-    post(name, "OfficePress のチャットへの通知の確認です。\nこの文が出ていれば、フォームにメッセージが届いたときも、ここに通知します。", {"event": "test"})
+    post(name, "aiseed press のチャットへの通知の確認です。\nこの文が出ていれば、フォームにメッセージが届いたときも、ここに通知します。", {"event": "test"})

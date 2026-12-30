@@ -1,4 +1,4 @@
-"""The plugins that come with OfficePress. Each is a module of its own, is off until it is turned on,
+"""The plugins that come with aiseed press. Each is a module of its own, is off until it is turned on,
 and keeps its settings in one file of `プラグイン/`, which is in git with the site."""
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def _module(id: str):
 
 def list_plugins(folder: str) -> list:
     return [Plugin(id, title, about, _module(id).load(folder).on) for id, title, about in _KNOWN
-            if not (_edition.press() and id in _edition.NO_PLUGINS)]
+            if not (_edition.store() and id in _edition.NO_PLUGINS)]
 
 
 def set_plugin(folder: str, id: str, on: bool) -> None:

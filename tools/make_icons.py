@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """アプリの絵を SVG 1枚から、配る形へ**全部起こす**。
 
-元は `packaging/icons/dev.aiseed.office.svg`(アプリ)、`dev.aiseed.officepress.svg`(OfficePress)、
+元は `packaging/icons/dev.aiseed.office.svg`(アプリ)、`dev.aiseed.officepress.svg`(aiseed press)、
 `officework-{calc,writer}.svg` の4枚だけ。ここから
 
     packaging/icons/hicolor/<寸法>/<名前>.png   Linux(.deb / .tar.gz)
@@ -31,7 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ICONS = ROOT / "packaging/icons"
 # **配る絵はアプリの1枚**(名前はアプリの ID。2026-12-16 の決め)。calc と writer の絵は、
 # 単体のバイナリが開発と試験の道具として残るので、そのまま置いておきます
-# dev.aiseed.officepress is the icon of OfficePress (packaging/make-officepress.sh)
+# dev.aiseed.officepress is the icon of aiseed press (packaging/make-officepress.sh)
 APPS = ["dev.aiseed.office", "dev.aiseed.officepress", "officework-calc", "officework-writer"]
 
 # Linux の hicolor に置く寸法。48 と 256 は要(ランチャーと設定画面)
@@ -91,7 +91,7 @@ def check():
 
     sh = (ROOT / "packaging/make-officepress.sh").read_text(encoding="utf-8")
     if "Icon=dev.aiseed.officepress" not in sh:
-        missing.append("make-officepress.sh does not name the icon of OfficePress")
+        missing.append("make-officepress.sh does not name the icon of aiseed press")
 
     if missing:
         print(f"**アプリの絵が {len(missing)} 件足りません。**")

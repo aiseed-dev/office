@@ -1,4 +1,4 @@
-"""OfficePress: a website with writers, built from a folder of .md, .adoc and .html pages.
+"""aiseed press: a website with writers, built from a folder of .md, .adoc and .html pages.
 
     from officepress import site
     site.build("~/site")

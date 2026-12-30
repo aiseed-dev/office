@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <!-- OfficePress: a page of a website in a browser window. The two colors are those of
+  <!-- aiseed press: a page of a website in a browser window. The two colors are those of
        aiseed office (dev.aiseed.office.svg), with the places of the colors exchanged. -->
-  <title>OfficePress</title>
+  <title>aiseed press</title>
   <defs>
     <clipPath id="bg"><rect width="64" height="64" rx="14"/></clipPath>
     <clipPath id="win"><rect x="10" y="13" width="44" height="38" rx="3"/></clipPath>

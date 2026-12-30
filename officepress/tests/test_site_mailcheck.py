@@ -1,6 +1,6 @@
 # Tests of the plugin メールアドレスの本人確認: the settings, the mail with the link, the page of the link,
 # and the confirmation with Google and Apple against a small program that plays both.
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_mailcheck.py
 import base64
 import dataclasses

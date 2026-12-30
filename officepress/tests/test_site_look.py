@@ -1,5 +1,5 @@
 # Tests of 外観: the designs of a site (`site_designs`, `switch_design`) and its menus (`_menus`).
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_look.py
 import json
 import os

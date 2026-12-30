@@ -34,7 +34,7 @@ mkdir -p "$POOL" "$BIN"
 for f in "${FILES[@]}"; do
   v=$(dpkg-deb -f "$f" Version)
   # Old .deb files of aiseed office have a version that sorts wrongly (no "~"). The reading
-  # dictionary has the version of the Mozc commit date, and OfficePress never had such a version.
+  # dictionary has the version of the Mozc commit date, and aiseed press never had such a version.
   if [ "$(dpkg-deb -f "$f" Package)" = aiseed-office ]; then
     case "$v" in *"~"*) ;; *) echo "error: $f has Version $v (no ~)" >&2; exit 1;; esac
   fi
@@ -78,7 +78,7 @@ Architectures: amd64
 Signed-By: /usr/share/keyrings/aiseed-office.asc" | sudo tee /etc/apt/sources.list.d/aiseed-office.sources
 sudo apt update
 sudo apt install aiseed-office
-sudo apt install officepress      # OfficePress: write and publish a website
+sudo apt install aiseed-press     # aiseed press: write and publish a website
 </pre>
 <p>Update later with <code>sudo apt update &amp;&amp; sudo apt upgrade</code>.</p>
 <p>Source: <a href="https://github.com/aiseed-dev/office">github.com/aiseed-dev/office</a></p>

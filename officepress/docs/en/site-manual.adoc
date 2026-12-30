@@ -2,7 +2,7 @@
 
 _日本語版(secondary): link:../ja/site-manual.adoc[site-manual.adoc]_
 
-This booklet is for one person who writes a website, and for a group of up to about ten people who keep one together. There are two ways to use OfficePress:
+This booklet is for one person who writes a website, and for a group of up to about ten people who keep one together. There are two ways to use aiseed press:
 
 * 個人で使う (one person): you write on your PC, and your PC sends the site to Cloudflare Pages. You need no server.
 * チームで使う (a team): the files of the site are kept on your own web server, and each writer writes on their own PC. The server publishes the site.
@@ -16,14 +16,14 @@ Everything that the app does is also a function and a command of `officepress` (
 == What you need
 
 * aiseed office, installed on your PC. The site app runs in its window, because the body of a post is written in the editor of aiseed office.
-* OfficePress. On Debian and Ubuntu (64-bit PCs), it is a `.deb`. `git` and `ssh` (OpenSSH) are installed with it. In a team, your own ssh settings are used.
+* aiseed press. On Debian and Ubuntu (64-bit PCs), it is a `.deb`. `git` and `ssh` (OpenSSH) are installed with it. In a team, your own ssh settings are used.
 
 On a PC where aiseed office is installed from its `.deb`:
 
 [source,sh]
 ----
 sudo apt update
-sudo apt install officepress
+sudo apt install aiseed-press
 ----
 
 On another PC, install the `.deb` of aiseed office first. Both are on the https://github.com/aiseed-dev/office/releases[Releases page]. `sudo apt upgrade` updates the two together.
@@ -32,30 +32,30 @@ On a Mac with Apple silicon, install it with https://brew.sh[Homebrew]. Run this
 
 [source,sh]
 ----
-brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
+brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/aiseed-press
 ----
 
 If aiseed office is already there from its `.dmg`, first move it from the Applications folder to the Trash. Its settings and your documents stay.
 To update, run `brew update` and `brew upgrade`.
 Without Homebrew, open the two `.dmg` files of the Releases page and put the apps into the Applications folder.
 
-On Windows (64-bit), download `officepress-<version>-windows-x86_64-setup.exe` from the https://github.com/aiseed-dev/office/releases[Releases page] and open it.
+On Windows (64-bit), download `aiseed-press-<version>-windows-x86_64-setup.exe` from the https://github.com/aiseed-dev/office/releases[Releases page] and open it.
 
 . The installer is not signed, so Edge and Windows show a warning. Check that the file is from the Releases page before you go on.
 ** Edge says that the file is not commonly downloaded. In the list of downloads, press *…* of the file and *Keep*, then the arrow next to *Delete* and *Keep anyway*.
 ** When Windows shows "Windows protected your PC", press *More info* and *Run anyway*.
 . Choose the language and follow the pages. Administrator rights are not needed.
-. On the last page, OfficePress starts when you press *Finish*. Later, start it from the Start menu.
+. On the last page, aiseed press starts when you press *Finish*. Later, start it from the Start menu.
 
 Python and `git` are inside. aiseed office is installed too when the PC does not have it, or has 0.1.0-alpha.18 or older. Save your documents and close aiseed office before that.
-To update, open the `setup.exe` of the new version. To remove OfficePress, use *Installed apps* in the settings of Windows. Your sites and aiseed office stay.
+To update, open the `setup.exe` of the new version. To remove aiseed press, use *Installed apps* in the settings of Windows. Your sites and aiseed office stay.
 
 There is no installer for Macs with an Intel processor and other Linux systems. There, install Python 3.10 or later, `git`, `ssh` and aiseed office, download the wheel (`officepress-<version>-py3-none-any.whl`) from the Releases page, and run `pip install "officepress[app,cloudflare] @ file:///<path of the wheel>"`.
 
-Start OfficePress from the menu of the desktop (on Windows, from the Start menu; on a Mac, from the Applications folder). It opens the site you used last. The first time, it starts with the first setup (Part 2).
+Start aiseed press from the menu of the desktop (on Windows, from the Start menu; on a Mac, from the Applications folder). It opens the site you used last. The first time, it starts with the first setup (Part 2).
 If aiseed office is not installed, a message says how to install it.
 
-To choose the folder, start it from a terminal (on a Mac, the command `officepress` is there when Homebrew installed it; on Windows, it is `%LOCALAPPDATA%\Programs\OfficePress\officepress.cmd`):
+To choose the folder, start it from a terminal (on a Mac, the command `officepress` is there when Homebrew installed it; on Windows, it is `%LOCALAPPDATA%\Programs\aiseed press\officepress.cmd`):
 
 [source,sh]
 ----
@@ -78,7 +78,7 @@ The screen has the same order and the same names as the management screens of Wo
 |===
 |Menu |Screens |What they are for
 
-|ダッシュボード (dashboard) |ホーム, 更新 |The state of the site, and a place to note a draft. 更新 looks for a newer version of OfficePress
+|ダッシュボード (dashboard) |ホーム, 更新 |The state of the site, and a place to note a draft. 更新 looks for a newer version of aiseed press
 |投稿 (posts) |投稿一覧, 投稿を追加, カテゴリー, タグ |Posts: the pages with a date, such as news
 |メディア (media) |ライブラリ |The pictures of the site
 |固定ページ (pages) |固定ページ一覧, 固定ページを追加 |Pages without a date, such as "About us"
@@ -91,11 +91,11 @@ The screen has the same order and the same names as the management screens of Wo
 |設定 (settings) |最初の準備 |The first setup again
 |===
 
-お問い合わせ does what the plugins Contact Form 7 and Flamingo do in WordPress. プラグイン lists the plugins that come with OfficePress. Plugins of WordPress cannot be added. The editor and the screen before publishing use the whole window, without the menu.
+お問い合わせ does what the plugins Contact Form 7 and Flamingo do in WordPress. プラグイン lists the plugins that come with aiseed press. Plugins of WordPress cannot be added. The editor and the screen before publishing use the whole window, without the menu.
 
 === The dashboard
 
-ダッシュボード shows the state of the site on one screen. OfficePress starts with it.
+ダッシュボード shows the state of the site on one screen. aiseed press starts with it.
 
 image::../images/dashboard.png[The dashboard,720]
 
@@ -114,14 +114,14 @@ A quick draft is a file already. Press 下書きで保存 to record it.
 
 === Looking for a new version
 
-更新 (updates), under ダッシュボード, shows the version in use and the button 更新を確認 (check for updates). Only this button looks for a new version: OfficePress connects to GitHub (`api.github.com`) when you press it, and never by itself. It sends nothing about the site or this PC.
+更新 (updates), under ダッシュボード, shows the version in use and the button 更新を確認 (check for updates). Only this button looks for a new version: aiseed press connects to GitHub (`api.github.com`) when you press it, and never by itself. It sends nothing about the site or this PC.
 
 [cols="1,2"]
 |===
 |Answer |What to do
 
 |最新の版です。 |Nothing: the version in use is the newest
-|新しい版 … があります。次のコマンドで更新できます。 |Press コピー and run the command in a terminal. This is shown when OfficePress was installed with apt or Homebrew
+|新しい版 … があります。次のコマンドで更新できます。 |Press コピー and run the command in a terminal. This is shown when aiseed press was installed with apt or Homebrew
 |新しい版 … があります。 |Press ダウンロードのページを開く. The page of the new version opens in the browser: download the file for your PC and install it as the first time
 |更新を確認できませんでした。… |GitHub did not answer. Check the network and press the button again later
 |===
@@ -347,7 +347,7 @@ These work in pages in AsciiDoc (`.adoc`):
 |`video::<ID>[youtube]`, `video::<ID>[vimeo]` |The player of YouTube (`youtube-nocookie.com`) or Vimeo. The browser of the visitor connects to that service
 |`[.note]` before a paragraph |The paragraph has the class `note` for the CSS of the design
 |`[.note]` before `--`, `====`, `+****+`, a table or a code block |The block is inside `<div class="note">`
-|`[mermaid]` or `[source,mermaid]` before a code block |`<pre class="mermaid">` with the text. OfficePress does not draw the diagram: the design must have the script of Mermaid
+|`[mermaid]` or `[source,mermaid]` before a code block |`<pre class="mermaid">` with the text. aiseed press does not draw the diagram: the design must have the script of Mermaid
 |===
 
 Inside `--` with a class you can write lists, tables and pictures. Inside `====` and `+****+` you can write text only.
@@ -596,7 +596,7 @@ To accept messages only from people who own the mail address they wrote, use the
 
 === Plugins
 
-プラグイン lists the plugins that come with OfficePress. All are off at first. 有効化 turns one on, 無効化 turns it off, and 設定 opens its settings. The settings are kept when you turn it off. The site changes the next time you publish.
+プラグイン lists the plugins that come with aiseed press. All are off at first. 有効化 turns one on, 無効化 turns it off, and 設定 opens its settings. The settings are kept when you turn it off. The site changes the next time you publish.
 
 目次, 関連記事 and Google アナリティクス work for a site of one person too. The other four need a server of your own. On a personal site, ショップ shows the products and their prices only.
 
@@ -845,7 +845,7 @@ A message is kept when its notice cannot be sent. Open it in 受信メッセー�
 
 image::../images/themes.png[The themes,720]
 
-The theme in use comes first, with 有効: before its name. The others are the themes made for this site, the three base designs of OfficePress and 標準, the plain look of a site without a design.
+The theme in use comes first, with 有効: before its name. The others are the themes made for this site, the three base designs of aiseed press and 標準, the plain look of a site without a design.
 
 [cols="1,3"]
 |===
@@ -855,7 +855,7 @@ The theme in use comes first, with 有効: before its name. The others are the t
 |ライブプレビュー (live preview) |Builds the site with this theme, without changing to it. このサイトの投稿で開く opens it in the browser with your posts, 見本の投稿で開く with sample posts (a table, a list, a quote, a picture and a long title). For a theme made for this site the screen also lists what has to be put right, as `design-check` does
 |===
 
-A theme that somebody made or changed for this site is not lost when you activate another one. It moves to the folder `ほかのデザイン/` of the site and stays in the list. A base design that nobody changed is only taken away, because OfficePress has it.
+A theme that somebody made or changed for this site is not lost when you activate another one. It moves to the folder `ほかのデザイン/` of the site and stays in the list. A base design that nobody changed is only taken away, because aiseed press has it.
 変更あり after a name means that the files of a base design were changed for this site.
 
 === The menus of the site
@@ -932,7 +932,7 @@ officepress publish ~/site
 
 === The parts of a team's site
 
-* One server (Linux) that keeps the site. It needs `sshd` and OfficePress (to build the site). The `.deb` of OfficePress brings `git`. Writers do not log in to it by hand.
+* One server (Linux) that keeps the site. It needs `sshd` and aiseed press (to build the site). The `.deb` of aiseed press brings `git`. Writers do not log in to it by hand.
 * One shared account on the server, such as `site`. Every writer connects as this account, each with their own key.
 * On the server, a git repository of the site (the bare repository, such as `/srv/blog.git`) and a working copy that is used only for builds (such as `/srv/blog`).
 * On each writer's PC, a copy of the repository, with the key of that writer.
@@ -959,7 +959,7 @@ image::../images/setup-key.png[The first setup after the key is made,720]
 
 The administrator does this once on the server, and again for each new writer (the app shows the same steps with the writer's public key and name):
 
-. Install OfficePress on the server (Debian or Ubuntu): download the `.deb` from the https://github.com/aiseed-dev/office/releases[Releases page] and run `sudo apt install --no-install-recommends ./officepress_<version>_amd64.deb`. aiseed office is then left out, because the server does not need the screens. `git` is installed with it.
+. Install aiseed press on the server (Debian or Ubuntu): download the `.deb` from the https://github.com/aiseed-dev/office/releases[Releases page] and run `sudo apt install --no-install-recommends ./aiseed-press_<version>_amd64.deb`. aiseed office is then left out, because the server does not need the screens. `git` is installed with it.
 . Make one shared account (for example `site`).
 . As that account, run `add-writer` for each writer. The ID is made of lowercase letters, digits, `-` and `_`, one for each writer. The name and the e-mail address are the writer's.
 +
@@ -990,7 +990,7 @@ officepress add-writer hanako --repo /srv/blog.git \
 The server checks the role each time. For a 寄稿者, it compares every changed file before and after the push. Both must be a draft of that writer in the folder of the posts (`記事のフォルダー`) or in its trash; if one file is not, the whole push is refused. A 寄稿者 cannot make another branch either.
 The app on the PC keeps the role that the server said last, and asks again when a 寄稿者 saves and when a save is refused. If you change a role, the screens of that writer change after that.
 
-`--append-to` adds a line of this form to `authorized_keys`. With neither option, the command only prints the line. The Python in the line is the one that ran `add-writer`; with OfficePress from a wheel it is `python3`. `--python` sets another one.
+`--append-to` adds a line of this form to `authorized_keys`. With neither option, the command only prints the line. The Python in the line is the one that ran `add-writer`; with aiseed press from a wheel it is `python3`. `--python` sets another one.
 
 [source]
 ----
@@ -1129,7 +1129,7 @@ location /officepress-member/ {
 }
 ----
 
-After an update of OfficePress, restart the program with `systemctl --user restart officepress-receive.service`.
+After an update of aiseed press, restart the program with `systemctl --user restart officepress-receive.service`.
 
 * Pages and pictures for members are not written into the published folder. They are in `.git/officepress-members/` of the working copy on the server, and this program hands them only to people who are logged in. When the setting of the web server is missing, the bodies still do not get out. The link ログインして読む then leads nowhere
 * The members are files in the folder next to the repository (`/srv/blog.会員` for `/srv/blog.git`), one per person, which only the shared account can read. They are not in git, so include this folder in your backup
@@ -1370,7 +1370,7 @@ These keys are for the server and publishing.
 |`使い方` |`個人` (one person: this PC publishes to Cloudflare Pages) or `チーム` (a team with a server). The default is `チーム`
 |`リポジトリー` |The address of the repository, such as `site@host:/srv/blog.git`
 |`作業コピー` |The working copy on the server. The default is the repository path without `.git`. It is for builds only: the server resets it on every publish
-|`サーバーのPython` |Used only for a repository on this PC: the command that runs Python with `officepress`. The default is the Python of the `.deb`, or `python3` when OfficePress is from a wheel. For a server reached through ssh, the Python is written in the line of `authorized_keys` (`add-writer --python`)
+|`サーバーのPython` |Used only for a repository on this PC: the command that runs Python with `officepress`. The default is the Python of the `.deb`, or `python3` when aiseed press is from a wheel. For a server reached through ssh, the Python is written in the line of `authorized_keys` (`add-writer --python`)
 |`公開先` |`folder` or `cloudflare`. A site of one person is published to `cloudflare` only
 |`公開フォルダー` |For `folder`: the folder of the server that the web server serves
 |`Cloudflareのプロジェクト` |For `cloudflare`: the name of the Pages project
@@ -1387,7 +1387,7 @@ With both, the build makes `404.html`: the page "Page not found" (in Japanese, �
 ==== Cloudflare (a team)
 
 Put the token only on the server: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, in the environment of the ssh login or in `~/.config/cloudflare/pages.env` of the shared account.
-The `.deb` has `cf-publish`, the part that sends the site. With OfficePress from a wheel, install it with `[cloudflare]`.
+The `.deb` has `cf-publish`, the part that sends the site. With aiseed press from a wheel, install it with `[cloudflare]`.
 For a site of a team, the app never asks for the token and never shows it. If the server has no token, publishing stops with a message that says so, and nothing is sent.
 
 ==== For search engines and social sites
@@ -1436,7 +1436,7 @@ Description: Light colours, for the site of a shop.
 
 ==== Starting from a base design
 
-Three base designs come with OfficePress: `blog` (one column of text and a narrow side column), `company` (a header bar, a large top banner and cards for the news) and `docs` (a menu column on the left and tables for the lists). All of them are plain HTML and CSS, work without the network and fit a phone screen.
+Three base designs come with aiseed press: `blog` (one column of text and a narrow side column), `company` (a header bar, a large top banner and cards for the news) and `docs` (a menu column on the left and tables for the lists). All of them are plain HTML and CSS, work without the network and fit a phone screen.
 
 [source,shell]
 ----
@@ -1498,7 +1498,7 @@ Not imported, and listed in the report: a post type other than post, page, pictu
 
 === Adding a writer
 
-. The new writer installs aiseed office and OfficePress, starts OfficePress and chooses チームで使う.
+. The new writer installs aiseed office and aiseed press, starts aiseed press and chooses チームで使う.
 . The writer goes through steps 1 and 2 of the first setup and gives the public key to the administrator.
 . The administrator adds the key as in the steps above.
 . The writer goes through steps 3, 5 and 6 (step 4 is already done: it only checks that the site is there).

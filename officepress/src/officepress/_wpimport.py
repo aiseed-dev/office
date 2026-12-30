@@ -814,7 +814,7 @@ def import_wxr(wxr: str, folder: str, uploads: str | None = None, message: str |
         return rep
     env = _commit_env(f)
     if not _git(f, "config", "user.name", check=False).out.strip():
-        env.update(GIT_AUTHOR_NAME="OfficePress import", GIT_COMMITTER_NAME="OfficePress import")
+        env.update(GIT_AUTHOR_NAME="aiseed press import", GIT_COMMITTER_NAME="aiseed press import")
         env.setdefault("GIT_AUTHOR_EMAIL", "import@localhost")
         env.setdefault("GIT_COMMITTER_EMAIL", "import@localhost")
     _git(f, "add", "--", *files)

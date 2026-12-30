@@ -1,6 +1,6 @@
-= OfficePress の手引き
+= aiseed press の手引き
 
-OfficePress は、Web サイトを書いて公開するアプリです。
+aiseed press は、Web サイトを書いて公開するアプリです。
 
 * link:start.adoc[はじめに]: 1 人で使う人が、PC に入れて、最初のサイトを作るまで
 * link:write.adoc[投稿を書いて公開する]: 投稿を 1 つ書いて、サイトに載せるまで

@@ -1,6 +1,6 @@
 # Tests of 更新を確認: the order of the versions, which version is offered for each system, what is
 # asked of GitHub, and the answers that are refused. A web server of the test plays GitHub; no
-# network is used. Run by the OfficePress job of tests.yml. By hand:
+# network is used. Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_updates.py
 import http.server
 import json
@@ -66,7 +66,7 @@ def github(**releases):
         if files is not None:
             answers["/releases/tags/officepress-v" + v] = (200, {
                 "html_url": "https://example.com/bad", "assets": [{"name": {
-                    "deb": f"officepress_{v}_amd64.deb", "dmg": f"OfficePress-{v}-macos-arm64.dmg", "whl": f"officepress-{v}-py3-none-any.whl",
+                    "deb": f"aiseed-press_{v}_amd64.deb", "dmg": f"aiseed-press-{v}-macos-arm64.dmg", "whl": f"officepress-{v}-py3-none-any.whl",
                     "exe": f"officepress-{v}-windows-x86_64-setup.exe"}[f], "browser_download_url": "https://example.com/bad"} for f in files]})
 
 

@@ -282,7 +282,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then tests="$tests test_flet_run test test_tex"; fi
           bash tools/ci-python.sh $(printf 'pysheet/%s.py ' $tests)
 
-  # OfficePress(サイトを作って管理するアプリ)の、窓を開かない試験。
+  # aiseed press(サイトを作って管理するアプリ)の、窓を開かない試験。
   #
   # エンジンはこのリポジトリから組みます(PyPI の officework には、まだ入っていません)。
   # 試験は PYTHONPATH でソースを使うので、officepress は入れません。

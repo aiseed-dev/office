@@ -1,5 +1,5 @@
 # Tests of the site build (`officepress`): a small site in a temporary folder.
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site.py
 import os
 import shutil

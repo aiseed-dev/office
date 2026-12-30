@@ -1,6 +1,6 @@
 # Tests of the plugin 会員のログイン: the settings, what the public site has of a page for members, the
 # registration, the login by mail and with Google, the pages, and what the administrator does.
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_members.py
 import base64
 import dataclasses

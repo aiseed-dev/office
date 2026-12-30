@@ -1,4 +1,4 @@
-# Tests of aiseed press (`_edition`): the screens and the plugins that it leaves out, and
+# Tests of the edition for the Microsoft Store (`_edition`): the screens and the plugins that it leaves out, and
 # publishing by hand: the folder that is written for the page of Cloudflare, without a token.
 # The screens need flet and are skipped without it (not in GitHub Actions). Run by
 # tools/ci-officepress.sh. By hand:
@@ -58,19 +58,19 @@ def files(folder):
 
 
 # ---------------------------------------------------------------- which one it is
-check(not edition.press() and edition.name() == "OfficePress", "without the mark it is OfficePress")
+check(not edition.store(), "without the mark it is the whole program")
 pc = os.path.join(root, "サイト")
 site.setup_personal(pc, "花子の日記", "花子", "hanako-blog")
 team = os.path.join(root, "team")
 subprocess.run(["git", "init", "-q", team], check=True)
 subprocess.run(["git", "-C", team, "remote", "add", "origin", os.path.join(root, "x.git")], check=True)
 write(os.path.join(team, "サイト.toml"), 'タイトル = "x"\n')
-check(app.is_site(team) and app.is_site(pc), "OfficePress opens both")
+check(app.is_site(team) and app.is_site(pc), "the whole program opens both")
 all_plugins = [p.id for p in site.list_plugins(pc)]
 sections = [m[0] for m in app.menu_for(False, True)]
 
-edition._PRESS = True
-check(edition.name() == "aiseed press Personal" and app.t("up_now", version="1") == "お使いの版は aiseed press Personal 1 です。", app.t("up_now", version="1"))
+edition._STORE = True
+check(app.t("up_now", version="1") == "お使いの版は aiseed press 1(個人用)です。", app.t("up_now", version="1"))
 check(app.is_site(pc) and not app.is_site(team), "only the site of one person")
 left = [m[0] for m in app.menu_for(False, True)]
 check(left == [x for x in sections if x not in edition.NO_SECTIONS] and len(left) == len(sections) - 4, left)
@@ -121,10 +121,10 @@ check(ops.set_address(pc, "https://hanako-blog-7xk.pages.dev/"), "the same addre
 site.publish(pc)
 check("hanako-blog-7xk" in read(os.path.join(OUT, "feed.xml")), "the next publish has it")
 
-# OfficePress goes on with the same folder, and publishes it with the token
-edition._PRESS = False
-check(site.load_settings(pc).target == "cloudflare" and "token" in site.publish(pc).error, "the same site in OfficePress")
-edition._PRESS = True
+# the whole program goes on with the same folder, and publishes it with the token
+edition._STORE = False
+check(site.load_settings(pc).target == "cloudflare" and "token" in site.publish(pc).error, "the same site in the whole program")
+edition._STORE = True
 
 # ---------------------------------------------------------------- the screens
 try:
@@ -183,7 +183,7 @@ async def drive():
     await a.start()
     seen = words(a.body)
     check(t("p1") in seen and t("mode_team") not in seen and t("mode_again") not in words(a.nav), seen)
-    check(not any(x in w for w in seen for x in ("トークン", "アカウント ID", "OfficePress")), seen)
+    check(not any(x in w for w in seen for x in ("トークン", "アカウント ID")), seen)
     new = os.path.join(root, "二つ目")
     for k, v in (("title", "二つ目"), ("name", "花子"), ("project", "second"), ("folder", new)):
         a.fields[k].value = v
@@ -196,7 +196,7 @@ async def drive():
     await click(a.body, t("address_btn"))
     check("https://hanako-blog.pages.dev/" in a.error.value, a.error.value)
 
-    # every screen of the menu opens, and none of them speaks of OfficePress or of a token
+    # every screen of the menu opens, and none of them speaks of a server or of a token
     a = app.SiteApp(Page(), pc)
     await a.start()
     for _section, _icon, subs in app.menu_for(False):
@@ -204,7 +204,7 @@ async def drive():
             r = a.go(screen)(None)
             await r
             check(a.screen == screen and not a.error.value, (screen, a.error.value))
-            check(not any(x in w for w in words(a.body) for x in ("OfficePress", "トークン", "サーバー")), (screen, words(a.body)))
+            check(not any(x in w for w in words(a.body) for x in ("トークン", "サーバー")), (screen, words(a.body)))
     await a.go("updates")(None)
     check(t("up_check") not in words(a.body) and any("Microsoft Store" in w for w in words(a.body)), words(a.body))
 

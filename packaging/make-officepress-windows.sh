@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds the setup.exe of OfficePress for Windows (x86_64). Run it on Windows, in Git Bash, with
+# Builds the setup.exe of aiseed press for Windows (x86_64). Run it on Windows, in Git Bash, with
 # Inno Setup 6 or later installed (publish-officepress.yml does).
 #
 #   packaging/make-officepress-windows.sh <officepress wheel> <setup.exe of aiseed office>
 #
-# The result is packaging/out/officepress-<version>-windows-x86_64-setup.exe. As in the .deb and
+# The result is packaging/out/aiseed-press-<version>-windows-x86_64-setup.exe. As in the .deb and
 # the .dmg, the app has a Python of its own. Two things that a package manager brings on the other
 # systems are inside too: git (MinGit), and the setup.exe of aiseed office, which runs only on a PC
 # without it (packaging/windows/officepress.iss). Nothing is signed.
@@ -41,7 +41,7 @@ case "$(basename "$WHEEL")" in
 esac
 DIST="packaging/out/windows-officepress"
 PY="$DIST/python"
-echo "== OfficePress ${VER}"
+echo "== aiseed press ${VER}"
 
 # ---- 1. Python and git ---------------------------------------------------------
 # get <file> <sha256> <url>
@@ -67,7 +67,7 @@ tar xzf "$PY_TGZ" -C "$DIST"
 [ -f "$PY/LICENSE.txt" ] || cp "$PY/Lib/LICENSE.txt" "$PY/LICENSE.txt"
 [ -f "$DIST/git/LICENSE.txt" ] || { echo "error: no LICENSE.txt in $GIT_ZIP" >&2; exit 1; }
 
-# ---- 2. OfficePress and what it needs --------------------------------------------
+# ---- 2. aiseed press and what it needs --------------------------------------------
 echo "-- install the wheels"
 "$PY/python.exe" -I -m pip install --quiet --disable-pip-version-check --no-compile --no-warn-script-location \
   --only-binary :all: "officepress[app,cloudflare] @ file:///$(cygpath -m "$(realpath "$WHEEL")")"
@@ -91,7 +91,7 @@ printf '@"%%~dp0python\\python.exe" -X utf8 -I -m officepress %%*\r\n' > "$DIST/
 cp packaging/icons/dev.aiseed.officepress.ico "$DIST/"
 cp officepress/LICENSE "$DIST/LICENSE.txt"
 cat > "$DIST/THIRD-PARTY.txt" <<TXT
-OfficePress for Windows comes with these programs, unchanged:
+aiseed press for Windows comes with these programs, unchanged:
 
 git\\      Git for Windows ${GIT_VER} (MinGit), GNU General Public License version 2: git\\LICENSE.txt
          The source: https://github.com/git-for-windows/git/tree/${GIT_TAG}
@@ -110,4 +110,4 @@ done
 [ -n "$ISCC" ] || { echo "error: Inno Setup is not installed" >&2; exit 1; }
 "$ISCC" /Qp "/DVersion=$VER" "/DSrc=$(cygpath -w "$(realpath "$DIST")")" \
   "/DOffice=$(cygpath -w "$(realpath "$OFFICE")")" 'packaging\windows\officepress.iss'
-echo "== packaging/out/officepress-${VER}-windows-x86_64-setup.exe"
+echo "== packaging/out/aiseed-press-${VER}-windows-x86_64-setup.exe"

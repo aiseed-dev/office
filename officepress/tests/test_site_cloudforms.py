@@ -2,7 +2,7 @@
 # Cloudflare gives the same answers as the one for a server, and the messages come to this PC and leave
 # Cloudflare. No network: a stand-in for cf_publish answers as the API does, with a D1 database in
 # SQLite. The program itself runs in Node.js; without it that part is skipped (not in GitHub Actions).
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_cloudforms.py
 import json
 import os

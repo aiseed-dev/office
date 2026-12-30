@@ -1,11 +1,11 @@
-# Publishes OfficePress (the app that makes and manages websites) on GitHub Releases and in the
+# Publishes aiseed press (the app that makes and manages websites) on GitHub Releases and in the
 # apt repository of aiseed office.
 #
-# OfficePress is an app, not a package of PyPI (decided on 2026-12-26). The release has the .deb
+# aiseed press is an app, not a package of PyPI (decided on 2026-12-26). The release has the .deb
 # for Debian and Ubuntu, the .dmg for macOS (Apple silicon), the setup.exe for Windows, and the
 # wheel for the other systems.
 # After it, the Homebrew tap is updated (homebrew-tap.yml).
-# The page of OfficePress on aiai.aiseed.dev links to the files of one version (`releases/latest` is
+# The page of aiseed press on aiai.aiseed.dev links to the files of one version (`releases/latest` is
 # aiseed office), so whoever keeps that page has to get the new links after every release.
 #
 # Push a tag such as `officepress-v0.1.0a1`. Its version must be the one of
@@ -39,11 +39,11 @@ jobs:
         run: |
           pipx run build officepress --outdir dist
           packaging/make-officepress.sh dist/*.whl
-          cp packaging/out/officepress_*_amd64.deb dist/
+          cp packaging/out/aiseed-press_*_amd64.deb dist/
       - name: Install the .deb and run the tests with its Python
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ./dist/officepress_*_amd64.deb
+          sudo apt-get install -y --no-install-recommends ./dist/aiseed-press_*_amd64.deb
           officepress --help > /dev/null
           officepress design-list
           cd "$RUNNER_TEMP"
@@ -85,8 +85,8 @@ jobs:
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: officepress-macos
-          path: packaging/out/OfficePress-*.dmg
-      - name: Install both apps with brew and run the tests with the Python of OfficePress
+          path: packaging/out/aiseed-press-*.dmg
+      - name: Install both apps with brew and run the tests with the Python of aiseed press
         env:
           GH_TOKEN: ${{ github.token }}
           MAC_SIGNED: ${{ secrets.MAC_CERT_P12 != '' && 'yes' || '' }}
@@ -96,25 +96,25 @@ jobs:
           gh release download "$tag" --pattern '*-macos-arm64.dmg' --dir "$RUNNER_TEMP"
           # a tap on this machine only, with the name of the real one
           brew tap-new --no-git aiseed-dev/tap
-          dmg="$(ls "$PWD"/packaging/out/OfficePress-*.dmg)"
+          dmg="$(ls "$PWD"/packaging/out/aiseed-press-*.dmg)"
           python3 packaging/homebrew/make_casks.py "$(brew --repository aiseed-dev/tap)" \
-            "$RUNNER_TEMP"/aiseed-office-*.dmg "$dmg" --officepress-url "file://$dmg"
-          brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
+            "$RUNNER_TEMP"/aiseed-office-*.dmg "$dmg" --press-url "file://$dmg"
+          brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/aiseed-press
           cd "$RUNNER_TEMP"
           officepress --help > /dev/null
           officepress design-list
-          python="/Applications/OfficePress.app/Contents/Resources/python/bin/python3"
+          python="/Applications/aiseed press.app/Contents/Resources/python/bin/python3"
           "$python" -I -B -c "import flet, officework.flet, cf_publish, PIL; from officework import app; assert app._exe()"
           for t in "$GITHUB_WORKSPACE"/officepress/tests/test_*.py; do echo "== $t"; "$python" -B -P "$t"; done
           # nothing may have been written into the app
-          [ -z "$MAC_SIGNED" ] || codesign --verify --strict /Applications/OfficePress.app
+          [ -z "$MAC_SIGNED" ] || codesign --verify --strict "/Applications/aiseed press.app"
           brew style aiseed-dev/tap || echo "::warning::brew style has remarks on the casks"
       - name: A picture of the app on the screen (to look at; it does not fail the build)
         continue-on-error: true
         # it once hung until the job ran out of time, and the finished .dmg was not released
         timeout-minutes: 3
         run: |
-          open -a OfficePress
+          open -a "aiseed press"
           sleep 25
           screencapture -x officepress-macos.png
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
@@ -153,7 +153,7 @@ jobs:
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: officepress-windows
-          path: packaging/out/officepress-*-setup.exe
+          path: packaging/out/aiseed-press-*-setup.exe
       - name: Install it, and make a site with only what it brought
         shell: pwsh
         run: |
@@ -161,21 +161,21 @@ jobs:
           # an annotation can be read without a sign-in, the log cannot
           trap { Write-Host "::error title=install::line $($_.InvocationInfo.ScriptLineNumber): $_"; exit 1 }
           $PSNativeCommandUseErrorActionPreference = $true
-          $setup = Get-ChildItem packaging/out/officepress-*-setup.exe | Select-Object -First 1
+          $setup = Get-ChildItem packaging/out/aiseed-press-*-setup.exe | Select-Object -First 1
           $p = Start-Process $setup.FullName -PassThru -Wait -ArgumentList `
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 60; throw "exit code $($p.ExitCode)" }
           $programs = "$env:LOCALAPPDATA\Programs"
-          foreach ($f in "$programs\aiseed office\aiseed-office.exe", "$programs\OfficePress\python\pythonw.exe",
-                         "$programs\OfficePress\THIRD-PARTY.txt",
-                         "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\OfficePress.lnk") {
+          foreach ($f in "$programs\aiseed office\aiseed-office.exe", "$programs\aiseed press\python\pythonw.exe",
+                         "$programs\aiseed press\THIRD-PARTY.txt",
+                         "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\aiseed press.lnk") {
             if (-not (Test-Path $f)) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 60; throw "not installed: $f" }
           }
           # neither the git nor the Python of this machine
           $path = $env:PATH
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           if (Get-Command git -ErrorAction Ignore) { throw "git is on the short PATH" }
-          $press = "$programs\OfficePress\officepress.cmd"
+          $press = "$programs\aiseed press\officepress.cmd"
           $site = "$env:RUNNER_TEMP\試しのサイト"
           & $press setup-personal $site --title "試し" --name "山田" --project officepress-check
           & $press new $site "最初の記事"
@@ -183,30 +183,30 @@ jobs:
           & $press build $site
           & $press history $site
           if (-not (Test-Path "$site\公開\index.html")) { throw "no front page" }
-          & "$programs\OfficePress\python\python.exe" -X utf8 -I -c "import flet, officework.flet, cf_publish, PIL; from officework import app; assert app._exe(), 'aiseed office is not found'"
+          & "$programs\aiseed press\python\python.exe" -X utf8 -I -c "import flet, officework.flet, cf_publish, PIL; from officework import app; assert app._exe(), 'aiseed office is not found'"
           $env:PATH = $path
       - name: Make the package of aiseed press for the Microsoft Store (a trial; it does not fail the build)
         continue-on-error: true
         run: |
           # pythonw and git from the build, aiseed office from where the setup.exe put it
-          "$LOCALAPPDATA/Programs/OfficePress/python/python.exe" -X utf8 -I packaging/make_press_msix.py --pack \
+          "$LOCALAPPDATA/Programs/aiseed press/python/python.exe" -X utf8 -I packaging/make_press_msix.py --pack \
             --app packaging/out/windows-officepress --office "$(cygpath -m "$LOCALAPPDATA")/Programs/aiseed office"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: aiseed-press-msix
           path: packaging/out/aiseed-press-*.msix
           if-no-files-found: ignore
-      - name: Run the tests with the Python of OfficePress
+      - name: Run the tests with the Python of aiseed press
         env:
           PYTHONUTF8: "1"
         run: |
-          bash tools/ci-officepress.sh "$(cygpath -m "$LOCALAPPDATA")/Programs/OfficePress/python/python.exe"
+          bash tools/ci-officepress.sh "$(cygpath -m "$LOCALAPPDATA")/Programs/aiseed press/python/python.exe"
       - name: A picture of the app on the screen (to look at; it does not fail the build)
         continue-on-error: true
         timeout-minutes: 3
         shell: pwsh
         run: |
-          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\OfficePress.lnk"
+          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\aiseed press.lnk"
           Start-Sleep -Seconds 30
           Get-Process | Where-Object { $_.Name -match "aiseed|python" } | Format-Table Id, Name, MainWindowTitle
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -227,10 +227,10 @@ jobs:
           $ErrorActionPreference = "Stop"
           trap { Write-Host "::error title=update and remove::line $($_.InvocationInfo.ScriptLineNumber): $_"; exit 1 }
           $quiet = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
-          $app = "$env:LOCALAPPDATA\Programs\OfficePress"
+          $app = "$env:LOCALAPPDATA\Programs\aiseed press"
           # a file of an older version must not stay
           Set-Content "$app\python\Lib\site-packages\officepress\gone.py" "x"
-          $setup = Get-ChildItem packaging/out/officepress-*-setup.exe | Select-Object -First 1
+          $setup = Get-ChildItem packaging/out/aiseed-press-*-setup.exe | Select-Object -First 1
           $p = Start-Process $setup.FullName -PassThru -Wait -ArgumentList $quiet
           if ($p.ExitCode -ne 0) { throw "the update: exit code $($p.ExitCode)" }
           if (Test-Path "$app\python\Lib\site-packages\officepress\gone.py") { throw "an old file stayed" }
@@ -268,7 +268,7 @@ jobs:
           pre=()
           case "$ver" in *a*|*b*|*rc*) pre=(--prerelease);; esac
           # --latest=false: the newest release of this repository is the one of aiseed office
-          gh release create "$GITHUB_REF_NAME" dist/* --title "OfficePress $ver" \
+          gh release create "$GITHUB_REF_NAME" dist/* --title "aiseed press $ver" \
             --notes-file notes.md --latest=false "${pre[@]}"
 
   release-mac:

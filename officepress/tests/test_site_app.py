@@ -1,7 +1,7 @@
 # Tests of the site app that need no window (`officepress._siteapp`): the list filter, the
 # new-article form, the choices for a conflict, the words for a result, the front matter
 # writer, and that a key's passphrase never goes through the arguments of a program.
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_app.py
 import datetime
 import os
@@ -166,7 +166,7 @@ finally:
         del ctypes.windll
     else:
         ctypes.windll = real_dll
-check(len(boxes) == 1 and boxes[0][1:3] == ("理由", "OfficePress"), boxes)
+check(len(boxes) == 1 and boxes[0][1:3] == ("理由", "aiseed press"), boxes)
 # every command starts without a black window on Windows
 check((site.NO_CONSOLE == {}) == (os.name != "nt"), site.NO_CONSOLE)
 flags, real_run = [], subprocess.run

@@ -1,5 +1,5 @@
 # Tests of the base designs, the description for AI, the design check and the preview.
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_design.py
 import argparse
 import inspect

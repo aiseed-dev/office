@@ -193,7 +193,7 @@ def mail_text(s, c, o: dict, kind: str, note: str = "") -> tuple:
     site, note = s.title or s.url, note.strip()
     if kind == "notice":
         return f"[{site}] 新規注文: {o['id']}", (f"新しい注文がありました。\n\nご注文番号: {o['id']}\n注文した人: {o['name']}\n合計: {yen(o['total'])}\n"
-                                             f"支払いの期限: {day(o['due'])}\n\n内容は、OfficePress の「注文」で読めます。")
+                                             f"支払いの期限: {day(o['due'])}\n\n内容は、aiseed press の「注文」で読めます。")
     head = f"{o['name']} 様\n\n"
     words = dict(shop.terms(c))
     if kind == "on-hold":

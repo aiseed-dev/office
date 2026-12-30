@@ -1,6 +1,6 @@
 # Tests of the plugin ショップ: the settings, prices and tax, what the site has of a product, the cart, the
 # last page before an order, the order, the stock when many buy at once, the mails, and what the shop does.
-# Run by the OfficePress job of tests.yml. By hand:
+# Run by the aiseed press job of tests.yml. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_shop.py
 import dataclasses
 import datetime
@@ -200,7 +200,7 @@ check("officepress-shop" not in read(os.path.join(O, "商品", "値段なし.htm
 cat = json.loads(r.shop[sh.CATALOG])
 check(set(cat) == {"P0001", "POT-1", "POT-2", "BOOK", "HTML"} and cat["P0001"]["price"] == 980 and cat["P0001"]["tax_rate"] == 8, cat)
 check(site.build(S, O).shop == r.shop and everything(O) == data, "the same again")
-# in every design that comes with OfficePress
+# in every design that comes with aiseed press
 for design in [d if isinstance(d, str) else getattr(d, "id", None) or d.name for d in look.list_designs()]:
     D = os.path.join(root, "design-" + str(design))
     shutil.copytree(S, D)

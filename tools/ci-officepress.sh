@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Runs every OfficePress test (tests.yml) and fails at the end if one of them failed, so that
+# Runs every aiseed press test (tests.yml) and fails at the end if one of them failed, so that
 # one run shows all the failures of a system. The last lines of a failed test go into an
 # annotation: the log and the step summary need a sign-in, the annotations do not.
 # On Windows it runs in Git Bash (`shell: bash`).
 #
 #   tools/ci-officepress.sh             the source, with the `python` of PATH
-#   tools/ci-officepress.sh <python>    the OfficePress that is installed in that Python
+#   tools/ci-officepress.sh <python>    the aiseed press that is installed in that Python
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 # `pwd -W` is the Windows form of the folder (C:/...); only Git Bash knows it

@@ -18,7 +18,7 @@ import sys
 JOBS = ("core", "core_other", "screens", "flet_office", "officepress")
 ALL = set(JOBS)
 
-# The crates of the engine: the app, officework for Python, flet-office and OfficePress are built on them
+# The crates of the engine: the app, officework for Python, flet-office and aiseed press are built on them
 ENGINE = ("book", "engine", "face", "fletview", "lang", "odt", "ooxml", "ops", "paper", "pivot", "pyrun",
           "pysheet", "sheet", "sidecar", "webget")
 # The crates of the app. The job `screens` runs the tests of `lang` too: they read these sources

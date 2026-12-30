@@ -143,7 +143,7 @@ class PublishResult(_Result):
     publish; what was saved is on the server), or the status of the save that stopped it
     ("needs_name", "conflict", "offline", "refused", "error")."""
     status: str = ""
-    target: str = ""              # "folder" | "cloudflare" | "export" (aiseed press)
+    target: str = ""              # "folder" | "cloudflare" | "export" (the edition of the Store)
     url: str = ""                 # Cloudflare: the address of the deployment
     commit: str = ""              # the commit that was built on the server
     pages: int = 0
@@ -1457,7 +1457,7 @@ def _publish_personal(f: str, s, res: PublishResult) -> PublishResult:
     taken. The address is in the feed and in サイト.toml (`URL`), and it is known only after the
     first publish. If it is not the one that the setup wrote, the setting is corrected and the
     site is sent once more."""
-    if _edition.press():
+    if _edition.store():
         data = export_site(f)
         _take(res, data)
         res.folder, res.files = data["folder"], data["files"]
@@ -1849,7 +1849,7 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
     """The steps for the server's administrator, with the writer's public key in them. The
     command `add-writer` writes the writer in the server's list and adds the key to
     `authorized_keys` with a forced command (see `_siteserver`). The steps are for a server
-    with the OfficePress package (`.deb`)."""
+    with the aiseed press package (`.deb`)."""
     user, repo = "site", "/srv/blog.git"
     if server:
         r = parse_remote(server)
@@ -1865,8 +1865,8 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
     if language == "ja":
         return (
             "サーバーの管理者に、次の手順をお願いしてください。\n\n"
-            f"1. サーバー(Debian か Ubuntu)に OfficePress を入れます。{RELEASES} から .deb をダウンロードし、"
-            "`sudo apt install --no-install-recommends ./officepress_<版>_amd64.deb` を動かします。git も一緒に入ります。"
+            f"1. サーバー(Debian か Ubuntu)に aiseed press を入れます。{RELEASES} から .deb をダウンロードし、"
+            "`sudo apt install --no-install-recommends ./aiseed-press_<版>_amd64.deb` を動かします。git も一緒に入ります。"
             f"サイトを管理する共用のアカウント(例: {user})を作ります。\n"
             "2. 書く人の公開鍵を登録します。そのアカウントで次のコマンドを動かします。名前とメールアドレスは書く人のものに、"
             "ID は英小文字・数字・- と _ で書く人ごとに変えます。\n\n"
@@ -1884,8 +1884,8 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
             "4. 書く人が増えるときは、その人の公開鍵を 2 の手順で足します。1 人に 1 つの鍵にし、秘密の鍵は誰にも渡しません。\n")
     return (
         "Ask the server's administrator to do the following.\n\n"
-        f"1. Install OfficePress on the server (Debian or Ubuntu): download the .deb from {RELEASES} and run "
-        "`sudo apt install --no-install-recommends ./officepress_<version>_amd64.deb`. It brings git with it. "
+        f"1. Install aiseed press on the server (Debian or Ubuntu): download the .deb from {RELEASES} and run "
+        "`sudo apt install --no-install-recommends ./aiseed-press_<version>_amd64.deb`. It brings git with it. "
         f"Then make one shared account for the site (for example {user}).\n"
         "2. Register the writer's public key. As that account, run the command below with the writer's name and "
         "e-mail address. The ID is made of lowercase letters, digits, - and _, one for each writer.\n\n"
@@ -2288,7 +2288,7 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--email", required=True)
     p.add_argument("--role", choices=_server.ROLES, help="default: administrator for the first writer, then 投稿者")
     p.add_argument("--python", help="the server's Python, as the forced command runs it (default: the Python of the "
-                                    "OfficePress package, or python3)")
+                                    "aiseed press package, or python3)")
     p.add_argument("--work", help="the server's working copy (default: next to the repository)")
     p.add_argument("--record", action="store_true", help="write the writer in the server's list")
     p.add_argument("--append-to", metavar="FILE", help="add the line to this authorized_keys file")

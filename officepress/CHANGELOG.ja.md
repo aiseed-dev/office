@@ -1,6 +1,10 @@
-# OfficePress の変更点
+# aiseed press の変更点
 
 元は英語版([CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.md))です。こちらは日本語訳です。
+
+## 次の版
+
+* アプリの名前が aiseed press に変わりました。0.1.0a3 までの名前は OfficePress です。パッケージの名前は、apt と Homebrew では `aiseed-press`、Windows では `aiseed-press-<版>-windows-x86_64-setup.exe` です。apt では、`sudo apt install aiseed-press` で前のパッケージと入れ替わります。Homebrew では、いつもの更新で新しい名前のアプリに替わります。Windows では、新しい `setup.exe` が前の版と入れ替わります。Homebrew を使わない Mac では、新しいアプリをコピーした後に、前の `OfficePress.app` を削除してください。コマンドの `officepress`、設定、サイトのフォルダーは変わらないので、サーバーで直すことはありません。
 
 ## 0.1.0a3
 

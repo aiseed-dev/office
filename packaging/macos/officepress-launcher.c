@@ -1,7 +1,7 @@
-/* Starts OfficePress with the Python inside OfficePress.app.
+/* Starts aiseed press with the Python inside aiseed press.app.
  *
  * Built twice by packaging/make-officepress-macos.sh:
- *   Contents/MacOS/OfficePress          (-DAPP) the program that Finder starts: the app
+ *   Contents/MacOS/aiseed press         (-DAPP) the program that Finder starts: the app
  *   Contents/Resources/bin/officepress  the command that brew links into its bin folder
  *
  * It is a program and not a shell script: for a script macOS cannot tell the processor, and it

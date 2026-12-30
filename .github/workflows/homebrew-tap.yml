@@ -1,5 +1,5 @@
 # Updates the Homebrew tap (https://github.com/aiseed-dev/homebrew-tap), so that a Mac installs and
-# updates aiseed office and OfficePress with brew.
+# updates aiseed office and aiseed press with brew.
 #
 # It runs after a release (called from release.yml and publish-officepress.yml) and by hand (Actions >
 # homebrew-tap > Run workflow). It takes the newest signed .dmg of each app from GitHub Releases and
@@ -49,7 +49,7 @@ jobs:
           }
           mkdir -p dmg
           office="$(newest app-v aiseed-office-)"
-          press="$(newest officepress-v OfficePress-)"
+          press="$(newest officepress-v aiseed-press-)"
           if [ -z "$office" ]; then
             echo "::error::no release has the .dmg of aiseed office"
             exit 1
@@ -59,10 +59,10 @@ jobs:
           gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/hosts"
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/hosts"
           git clone -q git@github.com:aiseed-dev/homebrew-tap.git tap
-          # before the first release of OfficePress there is only the cask of aiseed office
+          # up to 0.1.0a3 the file has another name (OfficePress-): until the next release its cask stays as it is
           python3 packaging/homebrew/make_casks.py tap "$office" ${press:+"$press"}
           cd tap
-          git add Casks
+          git add -A .
           if git diff --cached --quiet; then echo "the tap is up to date"; exit 0; fi
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
             commit -q -m "Update to the newest releases"

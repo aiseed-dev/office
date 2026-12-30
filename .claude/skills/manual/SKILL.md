@@ -106,4 +106,4 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 
 - officepress/docs/manual: 英語版がありません(2 ページと図の文字。図の文字は `figures.py` の `WORDS` に英語を足します)
 - from-excel(ja/en): 確かめていないのは、スクリーンリーダー(AccessKit の配線は支援技術が無いと見られません)です
-- OfficePress の手引きの図 `dashboard.png`: メニューに「ホーム」「更新」が出る前の画面です
+- aiseed press の手引きの図 `dashboard.png`: メニューに「ホーム」「更新」が出る前の画面です

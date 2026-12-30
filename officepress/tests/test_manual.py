@@ -1,4 +1,4 @@
-# The manual with pictures (docs/manual) builds with OfficePress: nothing leads nowhere, every
+# The manual with pictures (docs/manual) builds with aiseed press: nothing leads nowhere, every
 # picture has its words, and the figures are those of figures.py. By hand:
 #   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_manual.py
 import os

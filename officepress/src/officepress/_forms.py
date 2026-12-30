@@ -178,7 +178,7 @@ _NUMBERS = ("number", "range")
 _CHOICES = ("select", "checkbox", "radio")
 _NAMED = _TEXTS + _NUMBERS + _CHOICES + ("textarea", "date", "acceptance", "hidden")
 TYPES = _NAMED + ("submit",)
-# form-tags of the plugin that OfficePress does not have: they are left out, and the writer is told
+# form-tags of the plugin that aiseed press does not have: they are left out, and the writer is told
 UNKNOWN_TYPES = ("file", "quiz", "captchac", "captchar", "count", "response", "reflection", "recaptcha", "turnstile")
 
 _NAME = re.compile(r"^[A-Za-z][-A-Za-z0-9_:.]*$")

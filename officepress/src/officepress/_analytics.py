@@ -1,7 +1,7 @@
 """The plugin Google アナリティクス: puts the Google tag (gtag.js) into the published pages.
 
 It is off until the writer turns it on and gives the measurement ID. Only then does the site load
-something from Google, and only in the browser of a visitor: OfficePress itself never does. A preview
+something from Google, and only in the browser of a visitor: aiseed press itself never does. A preview
 has no tag, so the writer's own looks are not counted. Pages for members have none either: Google
 Analytics records the links and files that a visitor opens, and these would tell what is in the page."""
 
