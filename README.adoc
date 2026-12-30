@@ -165,7 +165,7 @@ The grid is the spreadsheet of aiseed office, with its formulas, undo and keys. 
 * *You can use git.* Documents and spreadsheets can be plain text files (`.adoc`, `.sheet.adoc`), so git shows the diff and the history of the file you edit. A document is saved with one sentence per line, so changing one sentence changes one line of the diff.
 * *You can search a whole folder.* File > Search a folder finds text in every file of the folder you opened. File > Search a folder also replaces text in every file of the folder (txt, md, adoc, csv, docx, xlsx, odt and ods), after a confirmation.
 * *You can change the look folder by folder, with adoc and formats.* The look of an `.adoc` document comes from a format (a `.toml` in the folder's `書式` folder). A format has a name, and a document chooses it by writing `:書式: notice` at its head. When you change a format, the documents in that folder that use it take the new look. The text does not change, and documents in other folders do not change either.
-* *Every feature works without an internet connection.* The app connects only when you choose to, for a web page or for pictures on the web. It does not check for updates or send usage data.
+* *Every feature works without an internet connection.* The app connects only when you choose to, for a web page, for pictures on the web or to check for updates. It looks for a new version only when you press *Check for updates* in *File > About*. It does not send usage data.
 
 Most people open Word and Excel files only with Microsoft Office.
 Taking only the data out for another tool, or changing only the look while the text stays, is not easy.

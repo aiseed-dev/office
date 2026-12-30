@@ -3420,4 +3420,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recover_note", "Kaydedilmeden kapanan belgelerin ve çalışma kitaplarının yedekleri. Açmak için birini seçin."),
     ("changed_outside_ask", "“{}” açıldıktan sonra başka bir program tarafından değiştirildi.\nKaydetmek bu değişikliklerin üzerine yazar. Yine de kaydedilsin mi?"),
     ("changed_outside_not_saved", "Kaydedilmedi: “{}” açıldıktan sonra başka bir program tarafından değiştirildi. Başka bir adla kaydedin veya üzerine yazmaya izin verin."),
+    ("upd_check", "Güncellemeleri denetle"),
+    ("upd_checking", "Denetleniyor…"),
+    ("upd_latest", "En son sürümü kullanıyorsunuz."),
+    ("upd_new", "{} sürümü mevcut."),
+    ("upd_new_command", "{} sürümü mevcut. Bu komut uygulamayı günceller:"),
+    ("upd_open_page", "İndirme sayfasını aç"),
+    ("upd_failed", "Güncellemeler denetlenemedi. Ağ bağlantısını denetleyin."),
 ];

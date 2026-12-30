@@ -3572,5 +3572,12 @@
  "sjis_missing": "Shift_JIS 沒有這些字元: {}",
  "home_recover_note": "未儲存就結束的文件和活頁簿的備份。選擇即可開啟。",
  "changed_outside_ask": "「{}」在開啟後已被其他程式變更。\n儲存將會覆寫這些變更。仍要儲存嗎?",
- "changed_outside_not_saved": "未儲存:「{}」在開啟後已被其他程式變更。請以其他名稱儲存,或允許覆寫。"
+ "changed_outside_not_saved": "未儲存:「{}」在開啟後已被其他程式變更。請以其他名稱儲存,或允許覆寫。",
+ "upd_check": "檢查更新",
+ "upd_checking": "正在檢查…",
+ "upd_latest": "您使用的是最新版本。",
+ "upd_new": "有新版本 {}。",
+ "upd_new_command": "有新版本 {}。可用以下命令更新:",
+ "upd_open_page": "開啟下載頁面",
+ "upd_failed": "無法檢查更新。請檢查網路連線。"
 }

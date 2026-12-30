@@ -3420,4 +3420,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recover_note", "Backups de documentos e pastas de trabalho encerrados sem salvar. Escolha um para abrir."),
     ("changed_outside_ask", "“{}” foi alterado por outro programa depois que você o abriu.\nSalvar substituirá essas alterações. Salvar mesmo assim?"),
     ("changed_outside_not_saved", "Não salvo: “{}” foi alterado por outro programa depois de aberto. Salve-o com outro nome ou permita a substituição."),
+    ("upd_check", "Verificar atualizações"),
+    ("upd_checking", "Verificando…"),
+    ("upd_latest", "Você tem a versão mais recente."),
+    ("upd_new", "A versão {} está disponível."),
+    ("upd_new_command", "A versão {} está disponível. Este comando atualiza o aplicativo:"),
+    ("upd_open_page", "Abrir a página de download"),
+    ("upd_failed", "Não foi possível verificar atualizações. Verifique a conexão de rede."),
 ];

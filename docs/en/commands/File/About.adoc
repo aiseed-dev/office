@@ -8,7 +8,14 @@ It is in the File tab and in the list at the left of the Home page.
 
 It shows the name and version of the app (aiseed office) and of the engine (officework), the copyright notice, that the program is free software under the AGPL-3.0-or-later and comes without warranty, and where the source code is.
 
-Three buttons open a text under them. The same button again closes it.
+*Check for updates* asks GitHub whether there is a newer version of the app. The app connects only when you press it, and sends nothing about you or the version in use. The answer is shown to the right of the button.
+
+* When there is no newer version, it says "You have the latest version."
+* When there is one, it shows the number and *Open the download page*, which opens the page with the changes and the files in your browser. The app does not download or replace anything itself.
+* For an app installed with apt or Homebrew, it shows the command that updates the app, with *Copy*, in place of the page.
+* When it cannot connect, or no answer comes within 20 seconds, it says that it could not check. Press the button again to try again.
+
+Three other buttons open a text under them. The same button again closes it.
 
 * The license text: the full AGPL-3.0.
 * The components included with the program and their licenses (the file NOTICE.md).

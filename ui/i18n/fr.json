@@ -3572,5 +3572,12 @@
  "sjis_missing": "Ces caractères n'existent pas en Shift_JIS : {}",
  "home_recover_note": "Sauvegardes de documents et de classeurs fermés sans enregistrement. Choisissez-en une pour l’ouvrir.",
  "changed_outside_ask": "« {} » a été modifié par un autre programme après son ouverture.\nL’enregistrement remplacera ces modifications. Enregistrer quand même ?",
- "changed_outside_not_saved": "Non enregistré : « {} » a été modifié par un autre programme après son ouverture. Enregistrez-le sous un autre nom ou autorisez le remplacement."
+ "changed_outside_not_saved": "Non enregistré : « {} » a été modifié par un autre programme après son ouverture. Enregistrez-le sous un autre nom ou autorisez le remplacement.",
+ "upd_check": "Rechercher des mises à jour",
+ "upd_checking": "Recherche en cours…",
+ "upd_latest": "Vous avez la dernière version.",
+ "upd_new": "La version {} est disponible.",
+ "upd_new_command": "La version {} est disponible. Cette commande met à jour l’application :",
+ "upd_open_page": "Ouvrir la page de téléchargement",
+ "upd_failed": "Impossible de rechercher les mises à jour. Vérifiez la connexion réseau."
 }

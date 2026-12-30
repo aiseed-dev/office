@@ -3420,4 +3420,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recover_note", "未保存就结束的文档和工作簿的备份。选择即可打开。"),
     ("changed_outside_ask", "“{}”在打开后已被其他程序更改。\n保存将覆盖这些更改。仍要保存吗?"),
     ("changed_outside_not_saved", "未保存:“{}”在打开后已被其他程序更改。请用其他名称保存,或允许覆盖。"),
+    ("upd_check", "检查更新"),
+    ("upd_checking", "正在检查…"),
+    ("upd_latest", "您使用的是最新版本。"),
+    ("upd_new", "有新版本 {}。"),
+    ("upd_new_command", "有新版本 {}。可用以下命令更新:"),
+    ("upd_open_page", "打开下载页面"),
+    ("upd_failed", "无法检查更新。请检查网络连接。"),
 ];

@@ -3572,5 +3572,12 @@
  "sjis_missing": "Shift_JIS không có các ký tự này: {}",
  "home_recover_note": "Bản sao lưu của các tài liệu và sổ làm việc đã đóng mà chưa lưu. Chọn một bản để mở.",
  "changed_outside_ask": "“{}” đã bị một chương trình khác thay đổi sau khi bạn mở.\nViệc lưu sẽ ghi đè các thay đổi đó. Bạn vẫn muốn lưu?",
- "changed_outside_not_saved": "Chưa lưu: “{}” đã bị một chương trình khác thay đổi sau khi mở. Hãy lưu bằng tên khác hoặc cho phép ghi đè."
+ "changed_outside_not_saved": "Chưa lưu: “{}” đã bị một chương trình khác thay đổi sau khi mở. Hãy lưu bằng tên khác hoặc cho phép ghi đè.",
+ "upd_check": "Kiểm tra bản cập nhật",
+ "upd_checking": "Đang kiểm tra…",
+ "upd_latest": "Bạn đang dùng phiên bản mới nhất.",
+ "upd_new": "Đã có phiên bản {}.",
+ "upd_new_command": "Đã có phiên bản {}. Lệnh sau sẽ cập nhật ứng dụng:",
+ "upd_open_page": "Mở trang tải xuống",
+ "upd_failed": "Không thể kiểm tra bản cập nhật. Hãy kiểm tra kết nối mạng."
 }

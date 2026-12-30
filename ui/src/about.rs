@@ -10,6 +10,8 @@ use gpui::prelude::*;
 use gpui::{div, px, SharedString};
 use std::cell::Cell;
 
+use crate::update::{self, Check};
+
 /// The version of the app (officework/Cargo.toml), set by build.rs.
 pub const APP_VERSION: &str = env!("AISEED_OFFICE_VERSION");
 /// The version of the engine (pysheet/Cargo.toml, officework on PyPI), set by build.rs.
@@ -30,6 +32,10 @@ thread_local! {
 /// Close the long text when the page is left, so that it opens at the top next time.
 pub fn reset() {
     OPEN.with(|o| o.set(0));
+    // An answer that is still on its way is shown when it comes
+    if update::state() != Check::Busy {
+        update::set(Check::Idle);
+    }
 }
 
 /// The short text of the page as plain lines (what the page shows without the long texts).
@@ -45,10 +51,70 @@ pub fn summary() -> String {
     )
 }
 
+fn button(look: &crate::filemenu::PaneLook, id: String, label: String) -> gpui::Stateful<gpui::Div> {
+    let hover = look.hover;
+    div()
+        .id(SharedString::from(id))
+        .px_3()
+        .py_1()
+        .rounded_sm()
+        .cursor_pointer()
+        .border_1()
+        .border_color(look.dim)
+        .text_size(px(look.scale * 12.0))
+        .text_color(look.fg)
+        .hover(move |st| st.bg(hover))
+        .child(SharedString::from(label))
+}
+
+/// "Check for updates" and what it found (see [`crate::update`])
+fn update_part<V: gpui::Render>(look: &crate::filemenu::PaneLook, cx: &mut gpui::Context<V>) -> gpui::Div {
+    let s = look.scale;
+    let row = || div().flex().flex_row().flex_wrap().items_center().gap(px(s * 8.0)).text_size(px(s * 12.0)).text_color(look.fg);
+    let all = div().flex().flex_col().gap(px(s * 6.0)).mt(px(s * 6.0));
+    let found = update::state();
+    if found == Check::Busy {
+        // The height of the button, so that the page does not move
+        return all.child(row().child(div().py_1().border_1().border_color(gpui::transparent_black()).child(crate::t!("upd_checking"))));
+    }
+    let ask = button(look, "about-update".into(), crate::t!("upd_check").to_string()).on_click(cx.listener(|_, _, _, cx| {
+        update::set(Check::Busy);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let got = cx.background_executor().spawn(async { update::ask() }).await;
+            update::set(got);
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+    }));
+    let first = row().child(ask);
+    match found {
+        Check::Idle | Check::Busy => all.child(first),
+        Check::Latest => all.child(first.child(crate::t!("upd_latest"))),
+        Check::Failed => all.child(first.child(crate::t!("upd_failed"))),
+        Check::New(v) => match update::command() {
+            Some(cmd) => all.child(first.child(crate::tf!("upd_new_command", v))).child(
+                row().child(div().font_family(crate::macrodlg::mono_family()).child(cmd)).child(
+                    button(look, "about-update-copy".into(), crate::t!("copy").to_string()).on_click(cx.listener(move |_, _, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(cmd.to_string()));
+                    })),
+                ),
+            ),
+            None => all.child(
+                first.child(crate::tf!("upd_new", &v)).child(
+                    button(look, "about-update-page".into(), crate::t!("upd_open_page").to_string()).on_click(move |_, _, _| {
+                        crate::open_outside(&update::page_of(&v));
+                    }),
+                ),
+            ),
+        },
+    }
+}
+
 /// The page.  The caller adds it to the right side of the File page; it scrolls by itself.
 pub fn page<V: gpui::Render>(look: &crate::filemenu::PaneLook, cx: &mut gpui::Context<V>) -> gpui::Stateful<gpui::Div> {
     let s = look.scale;
-    let (fg, dim, hover) = (look.fg, look.dim, look.hover);
+    let (fg, dim) = (look.fg, look.dim);
     let open = OPEN.with(|o| o.get());
     let line = |t: String, size: f32, color: gpui::Rgba| {
         div().text_size(px(s * size)).text_color(color).child(SharedString::from(t))
@@ -66,6 +132,7 @@ pub fn page<V: gpui::Render>(look: &crate::filemenu::PaneLook, cx: &mut gpui::Co
         .child(div().text_size(px(s * 20.0)).font_weight(gpui::FontWeight::BOLD).text_color(fg).child("aiseed office"))
         .child(line(crate::tf!("about_version", APP_VERSION).to_string(), 13.0, fg))
         .child(line(crate::tf!("about_engine", ENGINE_VERSION).to_string(), 12.0, dim))
+        .child(update_part(look, cx))
         .child(div().h(px(s * 8.0)))
         .child(line(COPYRIGHT.to_string(), 13.0, fg))
         .child(line(crate::t!("about_licensed").to_string(), 12.0, fg))
@@ -81,18 +148,7 @@ pub fn page<V: gpui::Render>(look: &crate::filemenu::PaneLook, cx: &mut gpui::Co
     ] {
         let label = if open == n { crate::t!("about_btn_hide") } else { shown };
         row = row.child(
-            div()
-                .id(SharedString::from(format!("about-btn-{n}")))
-                .px_3()
-                .py_1()
-                .rounded_sm()
-                .cursor_pointer()
-                .border_1()
-                .border_color(dim)
-                .text_size(px(s * 12.0))
-                .text_color(fg)
-                .hover(move |st| st.bg(hover))
-                .child(SharedString::from(label.to_string()))
+            button(look, format!("about-btn-{n}"), label.to_string())
                 .on_click(cx.listener(move |_, _, _, cx| {
                     OPEN.with(|o| o.set(if o.get() == n { 0 } else { n }));
                     cx.notify();

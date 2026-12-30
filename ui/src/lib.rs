@@ -26,6 +26,7 @@ pub mod damaged;
 pub mod filemenu;
 /// The About page of the File menu (version, copyright, license, third-party components)
 pub mod about;
+pub mod update;
 /// フォルダの中身の一覧(文章と表で1本)
 pub mod filelist;
 pub mod foldersearch;

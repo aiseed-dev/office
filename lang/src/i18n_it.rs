@@ -3420,4 +3420,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recover_note", "Copie di backup di documenti e cartelle di lavoro chiusi senza salvare. Sceglierne una per aprirla."),
     ("changed_outside_ask", "“{}” è stato modificato da un altro programma dopo l’apertura.\nIl salvataggio sovrascriverà tali modifiche. Salvare comunque?"),
     ("changed_outside_not_saved", "Non salvato: “{}” è stato modificato da un altro programma dopo l’apertura. Salvarlo con un altro nome o consentire la sovrascrittura."),
+    ("upd_check", "Verifica aggiornamenti"),
+    ("upd_checking", "Verifica in corso…"),
+    ("upd_latest", "È installata la versione più recente."),
+    ("upd_new", "È disponibile la versione {}."),
+    ("upd_new_command", "È disponibile la versione {}. Questo comando aggiorna l’app:"),
+    ("upd_open_page", "Apri la pagina di download"),
+    ("upd_failed", "Impossibile verificare gli aggiornamenti. Controllare la connessione di rete."),
 ];

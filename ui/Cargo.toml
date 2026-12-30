@@ -18,6 +18,8 @@ ooxml = { path = "../ooxml" }
 odt = { path = "../odt" }
 sheet = { path = "../sheet" }
 book = { path = "../book" }
+# "Check for updates" of the About page asks GitHub when it is pressed (ui::update)
+webget = { path = "../webget" }
 
 # The HTML of the clipboard (GPUI gives only its text and pictures). GPUI already builds this crate
 [target.'cfg(target_os = "linux")'.dependencies]

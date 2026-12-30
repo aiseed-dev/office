@@ -1356,7 +1356,7 @@ fn dlg_button<V: gpui::Render>(
 }
 
 /// The monospace face of the machine; one where a Japanese letter is twice as wide as a half-width one comes first
-fn mono_family() -> &'static str {
+pub(crate) fn mono_family() -> &'static str {
     if cfg!(target_os = "macos") {
         "Menlo"
     } else if cfg!(windows) {

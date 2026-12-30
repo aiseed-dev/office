@@ -3420,4 +3420,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recover_note", "Cadangan dokumen dan buku kerja yang berakhir tanpa disimpan. Pilih salah satu untuk membukanya."),
     ("changed_outside_ask", "“{}” diubah oleh program lain setelah Anda membukanya.\nMenyimpan akan menimpa perubahan tersebut. Tetap simpan?"),
     ("changed_outside_not_saved", "Tidak disimpan: “{}” diubah oleh program lain setelah dibuka. Simpan dengan nama lain, atau izinkan penimpaan."),
+    ("upd_check", "Periksa pembaruan"),
+    ("upd_checking", "Memeriksa…"),
+    ("upd_latest", "Anda sudah memakai versi terbaru."),
+    ("upd_new", "Versi {} tersedia."),
+    ("upd_new_command", "Versi {} tersedia. Perintah ini memperbarui aplikasi:"),
+    ("upd_open_page", "Buka halaman unduhan"),
+    ("upd_failed", "Tidak dapat memeriksa pembaruan. Periksa koneksi jaringan."),
 ];

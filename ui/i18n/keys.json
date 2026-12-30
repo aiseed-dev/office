@@ -14266,5 +14266,33 @@
  {
   "key": "changed_outside_not_saved",
   "kind": "msg"
+ },
+ {
+  "key": "upd_check",
+  "kind": "msg"
+ },
+ {
+  "key": "upd_checking",
+  "kind": "msg"
+ },
+ {
+  "key": "upd_latest",
+  "kind": "msg"
+ },
+ {
+  "key": "upd_new",
+  "kind": "msg"
+ },
+ {
+  "key": "upd_new_command",
+  "kind": "msg"
+ },
+ {
+  "key": "upd_open_page",
+  "kind": "msg"
+ },
+ {
+  "key": "upd_failed",
+  "kind": "msg"
  }
 ]

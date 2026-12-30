@@ -9798,6 +9798,7 @@ dependencies = [
  "resvg 0.48.1",
  "sheet",
  "typeset",
+ "webget",
  "x11rb",
 ]
 

@@ -3572,5 +3572,12 @@
  "sjis_missing": "Shift_JIS does not have these characters: {}",
  "home_recover_note": "Backups of documents and workbooks that ended without saving. Choose one to open it.",
  "changed_outside_ask": "“{}” was changed by another program after you opened it.\nSaving will overwrite those changes. Do you want to save anyway?",
- "changed_outside_not_saved": "Not saved: “{}” was changed by another program after it was opened. Save it under another name, or allow overwriting."
+ "changed_outside_not_saved": "Not saved: “{}” was changed by another program after it was opened. Save it under another name, or allow overwriting.",
+ "upd_check": "Check for updates",
+ "upd_checking": "Checking…",
+ "upd_latest": "You have the latest version.",
+ "upd_new": "Version {} is available.",
+ "upd_new_command": "Version {} is available. This command updates the app:",
+ "upd_open_page": "Open the download page",
+ "upd_failed": "Could not check for updates. Check the network connection."
 }

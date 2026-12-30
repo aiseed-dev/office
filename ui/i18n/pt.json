@@ -3572,5 +3572,12 @@
  "sjis_missing": "O Shift_JIS não tem estes carateres: {}",
  "home_recover_note": "Cópias de segurança de documentos e livros que terminaram sem guardar. Escolha uma para a abrir.",
  "changed_outside_ask": "“{}” foi alterado por outro programa depois de o abrir.\nGuardar irá substituir essas alterações. Guardar mesmo assim?",
- "changed_outside_not_saved": "Não guardado: “{}” foi alterado por outro programa depois de aberto. Guarde-o com outro nome ou permita a substituição."
+ "changed_outside_not_saved": "Não guardado: “{}” foi alterado por outro programa depois de aberto. Guarde-o com outro nome ou permita a substituição.",
+ "upd_check": "Procurar atualizações",
+ "upd_checking": "A procurar…",
+ "upd_latest": "Tem a versão mais recente.",
+ "upd_new": "A versão {} está disponível.",
+ "upd_new_command": "A versão {} está disponível. Este comando atualiza a aplicação:",
+ "upd_open_page": "Abrir a página de transferência",
+ "upd_failed": "Não foi possível procurar atualizações. Verifique a ligação à rede."
 }

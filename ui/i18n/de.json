@@ -3572,5 +3572,12 @@
  "sjis_missing": "Diese Zeichen gibt es in Shift_JIS nicht: {}",
  "home_recover_note": "Sicherungen von Dokumenten und Arbeitsmappen, die ohne Speichern beendet wurden. Zum Öffnen auswählen.",
  "changed_outside_ask": "„{}“ wurde nach dem Öffnen von einem anderen Programm geändert.\nBeim Speichern werden diese Änderungen überschrieben. Trotzdem speichern?",
- "changed_outside_not_saved": "Nicht gespeichert: „{}“ wurde nach dem Öffnen von einem anderen Programm geändert. Speichern Sie unter einem anderen Namen oder erlauben Sie das Überschreiben."
+ "changed_outside_not_saved": "Nicht gespeichert: „{}“ wurde nach dem Öffnen von einem anderen Programm geändert. Speichern Sie unter einem anderen Namen oder erlauben Sie das Überschreiben.",
+ "upd_check": "Nach Updates suchen",
+ "upd_checking": "Suche nach Updates…",
+ "upd_latest": "Sie haben die neueste Version.",
+ "upd_new": "Version {} ist verfügbar.",
+ "upd_new_command": "Version {} ist verfügbar. Dieser Befehl aktualisiert die App:",
+ "upd_open_page": "Download-Seite öffnen",
+ "upd_failed": "Die Suche nach Updates ist fehlgeschlagen. Prüfen Sie die Netzwerkverbindung."
 }
