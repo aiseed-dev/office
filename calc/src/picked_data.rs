@@ -177,14 +177,8 @@ impl Calc {
         // 「日時 シート!A1 …」の形からシート名と番地を取る
         if let Some(tok) = v.split_whitespace().nth(2) {
             if let Some((sh, a1)) = tok.rsplit_once('!') {
-                if let Some(i) = self.book.sheets.iter().position(|s| s.name == sh) {
-                    self.active = i;
-                }
-                if let Some(p) = Pos::parse(a1) {
-                    self.anchor = None;
-                    self.cursor = p;
-                    self.follow();
-                    self.sync_input();
+                let sheet = self.book.sheets.iter().position(|s| s.name == sh).unwrap_or(self.active);
+                if Pos::parse(a1).is_some_and(|p| self.go_to_cell(sheet, p, None)) {
                     self.status = ui::tf!("jumped_2", tok).into();
                 }
             }

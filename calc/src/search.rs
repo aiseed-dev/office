@@ -334,10 +334,10 @@ impl Calc {
     /// Goes to a result.
     pub(crate) fn sp_goto(&mut self, i: usize) {
         let Some(h) = self.sp.hits.get(i).cloned() else { return };
-        if h.sheet != self.active {
-            self.active = h.sheet;
-            self.sheet_ui.clear();
+        if !self.commit() {
+            return; // the entry is refused and stays
         }
+        self.show_sheet(h.sheet);
         // A search in a range of cells keeps the range selected and moves the active cell in it
         let kept = (h.sheet == self.active).then(|| self.sp_selection()).flatten().filter(|(a, b)| {
             (a.row..=b.row).contains(&h.pos.row) && (a.col..=b.col).contains(&h.pos.col)
