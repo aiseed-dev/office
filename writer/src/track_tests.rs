@@ -689,7 +689,7 @@ fn recording_a_key_in_a_long_document_stays_fast(cx: &mut gpui::TestAppContext) 
         fresh(this, Document::plain(&text));
         this.run_cmd("track-changes", cx);
         let at = this.ed.text().find("number 3000").unwrap();
-        let mut worst = std::time::Duration::ZERO;
+        let mut took = Vec::new();
         for k in 0..5 {
             this.before_edit(true);
             this.ed.move_to(at + k, false);
@@ -697,11 +697,14 @@ fn recording_a_key_in_a_long_document_stays_fast(cx: &mut gpui::TestAppContext) 
             this.flush_target();
             let t = std::time::Instant::now();
             this.record_now();
-            worst = worst.max(t.elapsed());
+            took.push(t.elapsed());
         }
         assert_eq!(this.doc.tracked_changes().len(), 1);
-        eprintln!("record_now worst {worst:?}");
-        assert!(worst < std::time::Duration::from_millis(60), "{worst:?}");
+        // The middle one of the keys: another program can hold up one of them, and a cost that
+        // grows with the document is in all of them
+        took.sort();
+        eprintln!("record_now {took:?}");
+        assert!(took[2] < std::time::Duration::from_millis(60), "{took:?}");
     });
 }
 
