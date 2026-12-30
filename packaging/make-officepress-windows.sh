@@ -8,8 +8,10 @@
 # the .dmg, the app has a Python of its own. Two things that a package manager brings on the other
 # systems are inside too: git (MinGit), and the setup.exe of aiseed office, which runs only on a PC
 # without it (packaging/windows/officepress.iss). Nothing is signed.
-set -euo pipefail
+set -Eeuo pipefail
 cd "$(dirname "$0")/.."
+# The log of a run needs a sign-in on GitHub, an annotation does not
+[ -z "${GITHUB_ACTIONS:-}" ] || trap 'echo "::error title=make-officepress-windows.sh::line $LINENO, exit code $?: $BASH_COMMAND"' ERR
 
 WHEEL="${1:?usage: make-officepress-windows.sh <officepress wheel> <setup.exe of aiseed office>}"
 OFFICE="${2:?usage: make-officepress-windows.sh <officepress wheel> <setup.exe of aiseed office>}"

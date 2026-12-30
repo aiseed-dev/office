@@ -158,6 +158,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          # an annotation can be read without a sign-in, the log cannot
+          trap { Write-Host "::error title=install::line $($_.InvocationInfo.ScriptLineNumber): $_"; exit 1 }
           $PSNativeCommandUseErrorActionPreference = $true
           $setup = Get-ChildItem packaging/out/officepress-*-setup.exe | Select-Object -First 1
           $p = Start-Process $setup.FullName -PassThru -Wait -ArgumentList `
@@ -187,10 +189,7 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
-          python="$(cygpath -m "$LOCALAPPDATA")/Programs/OfficePress/python/python.exe"
-          tests="$(cygpath -m "$GITHUB_WORKSPACE")/officepress/tests"
-          cd "$RUNNER_TEMP"
-          for t in "$tests"/test_*.py; do echo "== $t"; "$python" -B -P "$t"; done
+          bash tools/ci-officepress.sh "$(cygpath -m "$LOCALAPPDATA")/Programs/OfficePress/python/python.exe"
       - name: A picture of the app on the screen (to look at; it does not fail the build)
         continue-on-error: true
         timeout-minutes: 3
@@ -215,6 +214,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          trap { Write-Host "::error title=update and remove::line $($_.InvocationInfo.ScriptLineNumber): $_"; exit 1 }
           $quiet = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
           $app = "$env:LOCALAPPDATA\Programs\OfficePress"
           # a file of an older version must not stay
