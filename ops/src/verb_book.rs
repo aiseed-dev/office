@@ -49,10 +49,15 @@ pub(crate) fn open(h: &mut impl Host, o: &Jobj) -> String {
 pub(crate) fn save(h: &mut impl Host, o: &Jobj) -> String {
     h.settle();
     match o.str("path").map(PathBuf::from).or_else(|| h.path().map(|p| p.to_path_buf())) {
-        Some(p) => match h.save(p) {
-            Ok(()) => "{\"ok\":true}".into(),
-            Err(e) => err(&e),
-        },
+        Some(p) => {
+            if o.bool("overwrite").unwrap_or(false) {
+                h.allow_overwrite(&p);
+            }
+            match h.save(p) {
+                Ok(()) => "{\"ok\":true}".into(),
+                Err(e) => err(&e),
+            }
+        }
         None => err("保存先がありません(path を渡してください)"),
     }
 }

@@ -17,7 +17,7 @@ pub struct Damaged {
     pub original: Option<Vec<u8>>,
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     let full = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     a == b || full(a) == full(b)
 }

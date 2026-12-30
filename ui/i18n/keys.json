@@ -14258,5 +14258,13 @@
  {
   "key": "home_recover_note",
   "kind": "msg"
+ },
+ {
+  "key": "changed_outside_ask",
+  "kind": "msg"
+ },
+ {
+  "key": "changed_outside_not_saved",
+  "kind": "msg"
  }
 ]

@@ -3570,5 +3570,7 @@
  "damaged_part_other": "檔案組件",
  "sjis_ask_utf8": "Shift_JIS 沒有這些字元: {}\n要以 UTF-8 儲存嗎?",
  "sjis_missing": "Shift_JIS 沒有這些字元: {}",
- "home_recover_note": "未儲存就結束的文件和活頁簿的備份。選擇即可開啟。"
+ "home_recover_note": "未儲存就結束的文件和活頁簿的備份。選擇即可開啟。",
+ "changed_outside_ask": "「{}」在開啟後已被其他程式變更。\n儲存將會覆寫這些變更。仍要儲存嗎?",
+ "changed_outside_not_saved": "未儲存:「{}」在開啟後已被其他程式變更。請以其他名稱儲存,或允許覆寫。"
 }

@@ -682,6 +682,7 @@ impl Writer {
         let target = self.target;
         let keep = self.take_open();
         self.path = keep.path.clone();
+        self.seen = keep.seen.clone();
         self.dirty = keep.dirty;
         self.ed = Editor::new(&first.body_text());
         self.doc = first;

@@ -68,6 +68,8 @@ mod celledit;
 mod util;
 mod popups;
 mod msgbox;
+#[cfg(test)]
+mod changed_tests;
 pub(crate) use msgbox::MsgYes;
 pub(crate) use util::*;
 mod py;
@@ -684,6 +686,11 @@ pub struct Calc {
     /// together from a broken zip). Save asks for a name for such a workbook, and none of
     /// these files is written over ([`Self::save_to`])
     damaged: Vec<ops::Damaged>,
+    /// The file of this view as it was last read or written here: a save asks before it writes
+    /// over what another program put there since, and carries over the parts of this one
+    seen: Option<ops::Seen>,
+    /// The file being read; it goes to `seen` when the workbook is on the screen
+    reading: Option<ops::Seen>,
     /// The .xls file this workbook was read from. An .xls is never written, so the workbook
     /// has no path; Save and Save As propose the same name with `.xlsx` in the same folder.
     /// Cleared by `set_path`

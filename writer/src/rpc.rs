@@ -421,6 +421,12 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             if w.refuses_overwrite(&p) {
                 return ops::err(&w.status);
             }
+            if o.bool("overwrite").unwrap_or(false) {
+                w.allow_overwrite(&p);
+            }
+            if let Some(why) = w.refuses_changed(&p) {
+                return ops::err(&why);
+            }
             w.save_to(p);
             if w.dirty {
                 ops::err(&w.status)
@@ -804,11 +810,13 @@ impl Writer {
         } else {
             let (path, dirty, odt_source, view_only) =
                 (self.path.clone(), self.dirty, self.odt_source, self.view_only);
+            let seen = self.seen.clone();
             let native = self.native;
             self.view_only = false;
             self.save_to(p.clone());
             self.view_only = view_only;
             self.path = path.clone();
+            self.seen = seen;
             self.dirty = dirty;
             self.odt_source = odt_source;
             self.native = native;

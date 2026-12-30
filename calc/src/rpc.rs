@@ -273,7 +273,15 @@ impl Host for Calc {
         if ops::guards(&self.damaged, &p) {
             return Err(ui::t!("damaged_no_overwrite").to_string());
         }
+        // Nobody may be in front of the window: the caller is told, and no question is left open
+        if self.changed_outside(&p) {
+            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            return Err(ui::tf!("changed_outside_not_saved", name).to_string());
+        }
         if self.save_to(p) { Ok(()) } else { Err(self.status.to_string()) }
+    }
+    fn allow_overwrite(&mut self, p: &std::path::Path) {
+        self.allow_file_now(p);
     }
 
     fn close_book(&mut self) -> Result<(), String> {

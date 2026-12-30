@@ -307,6 +307,7 @@ impl Writer {
             new_md: false,
             doc_hint: None,
             damaged: Vec::new(),
+            seen: None,
             shown_src: None,
             style_new: None,
             style_ed: Editor::new(""),
@@ -2042,8 +2043,10 @@ impl Writer {
                 }
                 Ok(plain) => {
                     self.pw_open = false;
+                    let opened = self.opened;
                     self.open_plain(p.clone(), plain);
-                    if self.path.as_deref() == Some(p.as_path()) {
+                    if self.opened != opened && self.path.as_deref() == Some(p.as_path()) {
+                        self.seen = Some(ops::Seen::of(&p, bytes));
                         self.encrypt_pw = Some(pw);
                         self.status = ui::tf!("saving_keeps_same_password", self.status)
                         .into();
@@ -2074,7 +2077,12 @@ impl Writer {
         if let Some(d) = ops::damaged_at(&self.damaged, source) {
             return d.original.clone();
         }
-        let bytes = std::fs::read(self.path.as_ref().or(self.template_src.as_ref())?).ok()?;
+        // As it was read: the file on the disk may be another one by now, or gone
+        let read = self.path.as_deref().and_then(|p| self.seen.as_ref().filter(|s| s.is_for(p))?.package());
+        let bytes = match read {
+            Some(b) => b,
+            None => std::fs::read(self.path.as_ref().or(self.template_src.as_ref())?).ok()?,
+        };
         if ooxml::crypt::is_encrypted(&bytes) {
             let pw = self.encrypt_pw.as_ref()?;
             ooxml::crypt::decrypt(&bytes, pw).ok()
@@ -2327,7 +2335,9 @@ impl Writer {
                     // 保存先は元のままです(保存とは別の操作)
                     let src_path = this.path.clone();
                     let was_plain = this.native;
+                    let seen = this.seen.clone();
                     this.save_to(p);
+                    this.seen = seen;
                     this.path = src_path;
                     this.native = was_plain;
                 }
@@ -2541,6 +2551,29 @@ impl Writer {
                 return;
             }
         };
+        // Any other kind of file than a docx is read as its file is, from the folder of the file
+        // (the pictures and the format are looked for there), and then has no name
+        let docx = q.extension().and_then(|e| e.to_str()).is_none_or(|e| {
+            ["docx", "docm", "dotx", "dotm"].iter().any(|x| e.eq_ignore_ascii_case(x))
+        });
+        if let Some(at) = ops::history::original_of(q).filter(|_| !docx) {
+            let was = self.code.take();
+            let opened = self.opened;
+            self.open_bytes(at.clone(), bytes);
+            let read = self.opened != opened;
+            self.after_open(opened, was);
+            if read {
+                self.release_lock();
+                self.locked_by = None;
+                self.hist_open = false;
+                self.path = None;
+                self.seen = None;
+                self.new_md = is_md_ext(at.extension().and_then(|e| e.to_str()).unwrap_or(""));
+                self.dirty = true;
+                self.status = ui::t!("opened_copy_untitled_saving").into();
+            }
+            return;
+        }
         let bytes = if ooxml::crypt::is_encrypted(&bytes) {
             match self.encrypt_pw.as_ref().map(|pw| ooxml::crypt::decrypt(&bytes, pw)) {
                 Some(Ok(b)) => b,
@@ -2669,7 +2702,12 @@ impl Writer {
         let was = self.code.take();
         let opened = self.opened;
         self.template_src = None;
+        // Taken before the file is read: a change in between is asked about, not missed
+        let seen = ops::Seen::now(&p);
         self.open_file(p.clone());
+        if self.opened != opened && self.path.as_deref() == Some(p.as_path()) {
+            self.seen = seen;
+        }
         // A template (.dotx, .ott, .adoc) opens as a new untitled document with its content:
         // saving asks for a name and never writes over the template
         if template && self.opened != opened && self.path.as_deref() == Some(p.as_path()) {
@@ -2787,6 +2825,11 @@ impl Writer {
                 return;
             }
         };
+        self.open_bytes(p, bytes);
+    }
+
+    /// Opens `bytes` as the content of the file `p`
+    fn open_bytes(&mut self, p: PathBuf, bytes: Vec<u8>) {
         // **開いたファイルまでの道を木の中で開く**(IDE の auto-reveal)。
         // 根がまだ無ければ先に立てる — 後のパネルの同期が展開を捨てない
         // よう、パネルと同じ答え(選んだフォルダ、無ければ親)で立てる
@@ -4213,6 +4256,7 @@ impl Writer {
             doc_at: self.doc_at,
             ed: std::mem::replace(&mut self.ed, Editor::new("")),
             path: self.path.take(),
+            seen: self.seen.take(),
             dirty: self.dirty,
             undo_stack: std::mem::take(&mut self.undo_stack),
             redo_stack: std::mem::take(&mut self.redo_stack),
@@ -4235,6 +4279,7 @@ impl Writer {
         self.doc_at = f.doc_at;
         self.ed = f.ed;
         self.path = f.path;
+        self.seen = f.seen;
         self.dirty = f.dirty;
         self.undo_stack = f.undo_stack;
         self.redo_stack = f.redo_stack;
@@ -4566,6 +4611,7 @@ impl Writer {
                         match self.save_adoc_to(&adoc_at) {
                             Ok(_) => {
                                 self.dirty = false;
+                                self.seen = ops::Seen::now(&adoc_at);
                                 Self::note_recent(&adoc_at);
                                 says = format!(
                                     "{says}。{}",
@@ -5831,6 +5877,14 @@ impl Writer {
     }
 
     pub(crate) fn save_to_now(&mut self, p: PathBuf) {
+        self.write_to(p.clone());
+        // What was written is what this view knows of the file
+        if !self.dirty && self.path.as_deref() == Some(p.as_path()) {
+            self.seen = ops::Seen::now(&p);
+        }
+    }
+
+    fn write_to(&mut self, p: PathBuf) {
         // Every way of writing a document ends here (Save As, the socket, a program that
         // holds the view): the file a damaged document was read from stays as it is
         if self.refuses_overwrite(&p) {
@@ -5865,6 +5919,9 @@ impl Writer {
         if self.code.is_some() && p.extension().and_then(|e| e.to_str()).is_some_and(is_native_ext) {
             // The format the text sees now, read before the path changes
             let fmt_source = self.format_source_now();
+            if p.exists() {
+                self.keep_version(&p);
+            }
             match self.save_text_to(&p) {
                 Ok(()) => {
                     self.copy_format_after_text_save(&p, fmt_source);
@@ -5896,6 +5953,9 @@ impl Writer {
         if p.extension().and_then(|e| e.to_str()).is_some_and(is_native_ext) {
             // **消える物を先に数えます。** 書いた後では、何が消えたか分かりません
             let dropping = typeset::adoc::dropped(&self.doc);
+            if p.exists() {
+                self.keep_version(&p);
+            }
             match self.save_adoc_to(&p) {
                 Ok(notes) => {
                     self.path = Some(p.clone());
@@ -5945,6 +6005,9 @@ impl Writer {
             let same_format = self.path.as_ref().and_then(|q| q.extension()).is_some_and(|q| {
                 p.extension().is_some_and(|e| e.eq_ignore_ascii_case(q))
             });
+            if p.exists() {
+                self.keep_version(&p);
+            }
             match self.save_text_to(&p) {
                 Ok(()) => {
                     if !same_format {

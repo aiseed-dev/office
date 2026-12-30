@@ -3418,4 +3418,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sjis_ask_utf8", "Diese Zeichen gibt es in Shift_JIS nicht: {}\nIn UTF-8 speichern?"),
     ("sjis_missing", "Diese Zeichen gibt es in Shift_JIS nicht: {}"),
     ("home_recover_note", "Sicherungen von Dokumenten und Arbeitsmappen, die ohne Speichern beendet wurden. Zum Öffnen auswählen."),
+    ("changed_outside_ask", "„{}“ wurde nach dem Öffnen von einem anderen Programm geändert.\nBeim Speichern werden diese Änderungen überschrieben. Trotzdem speichern?"),
+    ("changed_outside_not_saved", "Nicht gespeichert: „{}“ wurde nach dem Öffnen von einem anderen Programm geändert. Speichern Sie unter einem anderen Namen oder erlauben Sie das Überschreiben."),
 ];

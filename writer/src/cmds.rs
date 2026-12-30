@@ -328,6 +328,9 @@ impl Writer {
                 // **いま開いている物なら、道も付け替えます**
                 if self.path.as_deref() == Some(from.as_path()) {
                     self.path = Some(to.clone());
+                    if let Some(s) = self.seen.as_mut() {
+                        s.moved(from, &to);
+                    }
                 }
                 ui::tf!("renamed",
                     to.file_name().unwrap_or_default().to_string_lossy().to_string()).to_string()

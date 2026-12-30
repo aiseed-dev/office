@@ -445,6 +445,9 @@ pub struct Writer {
     /// The files read with faulty parts in this view (`damaged.rs`): Save asks for a name
     /// for such a document, and none of these files is written over
     damaged: Vec<ops::Damaged>,
+    /// The file of this view as it was last read or written here: a save asks before it writes
+    /// over what another program put there since, and carries over the parts of this one
+    seen: Option<ops::Seen>,
     /// The file an untitled document was opened from (a .doc or a template). The title and the
     /// tab show its name while `path` is empty; it is never a place to save to.
     shown_src: Option<std::path::PathBuf>,
@@ -1730,6 +1733,7 @@ pub(crate) struct OpenFile {
     doc_at: usize,
     ed: Editor,
     path: Option<PathBuf>,
+    seen: Option<ops::Seen>,
     dirty: bool,
     undo_stack: Vec<Snapshot>,
     redo_stack: Vec<Snapshot>,
@@ -1757,6 +1761,7 @@ impl Default for OpenFile {
             doc_at: 0,
             ed: Editor::new(""),
             path: None,
+            seen: None,
             dirty: false,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
@@ -2127,6 +2132,8 @@ mod textcode;
 mod format_ui;
 mod msgbox;
 mod damaged;
+#[cfg(test)]
+mod changed_tests;
 pub(crate) use msgbox::MsgYes;
 mod view;
 mod view_lines;

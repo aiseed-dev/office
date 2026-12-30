@@ -3418,4 +3418,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sjis_ask_utf8", "Ces caractères n'existent pas en Shift_JIS : {}\nEnregistrer en UTF-8 ?"),
     ("sjis_missing", "Ces caractères n'existent pas en Shift_JIS : {}"),
     ("home_recover_note", "Sauvegardes de documents et de classeurs fermés sans enregistrement. Choisissez-en une pour l’ouvrir."),
+    ("changed_outside_ask", "« {} » a été modifié par un autre programme après son ouverture.\nL’enregistrement remplacera ces modifications. Enregistrer quand même ?"),
+    ("changed_outside_not_saved", "Non enregistré : « {} » a été modifié par un autre programme après son ouverture. Enregistrez-le sous un autre nom ou autorisez le remplacement."),
 ];

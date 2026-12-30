@@ -3418,4 +3418,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sjis_ask_utf8", "Questi caratteri non esistono in Shift_JIS: {}\nSalvare in UTF-8?"),
     ("sjis_missing", "Questi caratteri non esistono in Shift_JIS: {}"),
     ("home_recover_note", "Copie di backup di documenti e cartelle di lavoro chiusi senza salvare. Sceglierne una per aprirla."),
+    ("changed_outside_ask", "“{}” è stato modificato da un altro programma dopo l’apertura.\nIl salvataggio sovrascriverà tali modifiche. Salvare comunque?"),
+    ("changed_outside_not_saved", "Non salvato: “{}” è stato modificato da un altro programma dopo l’apertura. Salvarlo con un altro nome o consentire la sovrascrittura."),
 ];

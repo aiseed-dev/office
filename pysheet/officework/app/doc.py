@@ -82,9 +82,11 @@ class Doc:
         """True while the document has changes that are not saved."""
         return bool(_call("status").get("dirty"))
 
-    def save(self):
-        """Save the document where it is (the same as Ctrl+S)."""
-        _call("save")
+    def save(self, overwrite=False):
+        """Save the document where it is (the same as Ctrl+S). When another program changed the
+        file since the app read it, nothing is written and an error tells so;
+        ``overwrite=True`` writes over it."""
+        _call("save", **({"overwrite": True} if overwrite else {}))
 
     @property
     def format(self):

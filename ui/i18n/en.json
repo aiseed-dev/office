@@ -3570,5 +3570,7 @@
  "damaged_part_other": "Part of the file",
  "sjis_ask_utf8": "Shift_JIS does not have these characters: {}\nSave in UTF-8?",
  "sjis_missing": "Shift_JIS does not have these characters: {}",
- "home_recover_note": "Backups of documents and workbooks that ended without saving. Choose one to open it."
+ "home_recover_note": "Backups of documents and workbooks that ended without saving. Choose one to open it.",
+ "changed_outside_ask": "“{}” was changed by another program after you opened it.\nSaving will overwrite those changes. Do you want to save anyway?",
+ "changed_outside_not_saved": "Not saved: “{}” was changed by another program after it was opened. Save it under another name, or allow overwriting."
 }

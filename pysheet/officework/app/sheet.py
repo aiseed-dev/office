@@ -1564,11 +1564,14 @@ class Book:
         ``wb.format = new_name`` to use the copy."""
         return _call("copy_format", name=str(new_name))["file"]
 
-    def save(self, path=None):
-        if path is not None:
-            _call("save", path=os.path.abspath(path))
-        else:
-            _call("save")
+    def save(self, path=None, overwrite=False):
+        """Save the workbook where it is, or to ``path``. When another program changed the
+        file since the app read it, nothing is written and an error tells so;
+        ``overwrite=True`` writes over it."""
+        args = {} if path is None else {"path": os.path.abspath(path)}
+        if overwrite:
+            args["overwrite"] = True
+        _call("save", **args)
 
     def close(self):
         """ブックを閉じる(未保存の変更があれば断る)。

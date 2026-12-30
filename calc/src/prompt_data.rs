@@ -787,6 +787,7 @@ impl Calc {
                 return;
             }
         };
+        self.reading = Some(ops::Seen::of(&p, bytes.clone()));
         match ooxml::crypt::decrypt(&bytes, &text) {
             Ok(plain) => {
                 // The copy of a recovery is opened as an unnamed workbook that

@@ -23,6 +23,10 @@ pub(crate) enum MsgYes {
     Split(String),
     /// The same for the window of Text to Columns, for the first column of this range
     SplitFields(Pos, Pos),
+    /// Save to this file over what another program put there since it was read
+    SaveOver(PathBuf),
+    /// Open this copy of the version history, throwing away what was typed since the last save
+    OpenVersion(PathBuf),
 }
 
 /// The blue circle with an "i" of the information window
@@ -69,6 +73,11 @@ impl Calc {
             match act {
                 MsgYes::SignOver(p) => self.sign_file(&p),
                 MsgYes::Split(delim) => self.split_text_do(&delim),
+                MsgYes::OpenVersion(p) => self.open_version_now(&p),
+                MsgYes::SaveOver(p) => {
+                    self.allow_file_now(&p);
+                    self.save_to(p);
+                }
                 MsgYes::SplitFields(a, b) => self.split_fields_do(&a, &b),
                 MsgYes::Merge(kind) => {
                     let (a, b) = self.sel_rect();

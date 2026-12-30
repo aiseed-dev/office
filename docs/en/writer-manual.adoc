@@ -680,6 +680,13 @@ When a part of a `.docx` cannot be read in full (its XML is cut off or broken), 
 The document shows what could be read, with its formatting, and the title bar says that the file is damaged.
 The damaged file is never overwritten: Save opens Save As, with the name followed by "(recovered)".
 
+=== A file that another program changed
+
+When another program changed the file while it was open, Save asks whether to write over it.
+Yes writes over it. What the file held before goes to the version history.
+No leaves the file as it is. Your changes stay on the screen, so you can use Save As to save them under another name.
+A file that was only written again with the same content is not asked about.
+
 === Several documents in one file
 
 One `.adoc` can hold several documents — for keeping together the invoice drafts you send out at the same time.

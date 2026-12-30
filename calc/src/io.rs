@@ -159,6 +159,7 @@ impl Calc {
                 return;
             }
         };
+        self.reading = Some(ops::Seen::of(&p, bytes.clone()));
         // **開いたファイルまでの道を木の中で開く**(IDE の auto-reveal)。
         // 根がまだ無ければ先に立てる — 後のパネルの同期が展開を捨てない
         // よう、パネルと同じ答え(選んだフォルダ、無ければ親)で立てる
@@ -525,6 +526,7 @@ impl Calc {
     fn adopt_book(&mut self, p: PathBuf, book: book::Book, notes: Vec<SharedString>, status: String) {
         {
             {
+                self.seen = self.reading.take().filter(|s| s.is_for(&p));
                 self.repair_pend = None;
                 self.long_warned.clear();
                 self.long_check = false;
@@ -590,10 +592,19 @@ impl Calc {
         ops::history::list(self.path.as_deref())
     }
 
-    /// 控えを開く。いまのファイルは動かさず、**名無しの複製**として読む
-    /// (保存すると名前を聞く。元へ戻したいなら同じ名前で保存する —
-    /// 黙って元のファイルを書き戻したりしない)。
+    /// Opens a kept version. The file stays as it is: the workbook is an untitled copy, and
+    /// saving asks for a name (to go back to the version, the person saves it under the name of
+    /// the file). What was typed since the last save would be lost, so it is asked first
     pub(crate) fn open_version(&mut self, q: &std::path::Path) {
+        if self.dirty {
+            self.ask(ui::t!("history_unsaved_ask"), crate::msgbox::MsgYes::OpenVersion(q.to_path_buf()));
+            return;
+        }
+        self.open_version_now(q);
+    }
+
+    /// [`Self::open_version`] after the question was answered
+    pub(crate) fn open_version_now(&mut self, q: &std::path::Path) {
         let raw = match std::fs::read(q) {
             Ok(b) => b,
             Err(e) => {
@@ -601,6 +612,27 @@ impl Calc {
                 return;
             }
         };
+        // A text workbook and an ods are read as their file is, from the folder of the file (the
+        // look, the pictures and the data files are looked for there), and then have no name
+        let is = |x: &str| q.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
+        if let Some(at) = ops::history::original_of(q).filter(|_| is("adoc") || is("ods") || is("ots")) {
+            self.reading = Some(ops::Seen::of(&at, Vec::new()));
+            if is("adoc") {
+                self.open_adoc(at, raw);
+            } else {
+                self.open_ods(at, raw);
+            }
+            // The workbook on the screen took it: the version was read
+            if self.reading.take().is_none() {
+                self.release_lock();
+                self.locked_by = None;
+                self.set_path(None);
+                self.seen = None;
+                self.dirty = true;
+                self.status = ui::t!("opened_copy_untitled_saving").into();
+            }
+            return;
+        }
         let raw = if ooxml::crypt::is_encrypted(&raw) {
             match self.encrypt_pw.as_ref().map(|pw| ooxml::crypt::decrypt(&raw, pw)) {
                 Some(Ok(b)) => b,
@@ -659,7 +691,12 @@ impl Calc {
         if let Some(d) = ops::damaged_at(&self.damaged, source) {
             return d.original.clone();
         }
-        let bytes = std::fs::read(self.path.as_ref().or(self.template_src.as_ref())?).ok()?;
+        // As it was read: the file on the disk may be another one by now, or gone
+        let read = self.path.as_deref().and_then(|p| self.seen.as_ref().filter(|s| s.is_for(p))?.package());
+        let bytes = match read {
+            Some(b) => b,
+            None => std::fs::read(self.path.as_ref().or(self.template_src.as_ref())?).ok()?,
+        };
         if ooxml::crypt::is_encrypted(&bytes) {
             let pw = self.encrypt_pw.as_ref()?;
             ooxml::crypt::decrypt(&bytes, pw).ok()
@@ -1752,9 +1789,38 @@ impl Calc {
         .detach();
     }
 
-    /// 決まった場所へ書く。成功すると dirty が消える。
-    /// Whether the file was written; the status says what went wrong
+    /// Whether `p` is the file of this workbook and another program changed it since it was read
+    /// or saved here. A save to another name was asked by the dialog that gave the name
+    pub(crate) fn changed_outside(&self, p: &std::path::Path) -> bool {
+        self.path.as_deref() == Some(p) && self.seen.as_ref().is_some_and(|s| s.is_for(p) && s.changed())
+    }
+
+    /// The person (or the program that saves) allows writing over what is in the file now
+    pub(crate) fn allow_file_now(&mut self, p: &std::path::Path) {
+        if let Some(s) = self.seen.as_mut().filter(|s| s.is_for(p)) {
+            s.allow();
+        }
+    }
+
+    /// Writes the workbook to `p`, after a question when another program changed the file since.
+    /// A successful save clears `dirty`. Returns whether the file was written; the status says
+    /// what went wrong
     pub(crate) fn save_to(&mut self, p: PathBuf) -> bool {
+        if self.changed_outside(&p) {
+            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            self.status = ui::tf!("changed_outside_not_saved", name).into();
+            self.ask(ui::tf!("changed_outside_ask", name), crate::msgbox::MsgYes::SaveOver(p));
+            return false;
+        }
+        let written = self.write_to(p.clone());
+        // What was written is what this view knows of the file
+        if written && self.path.as_deref() == Some(p.as_path()) {
+            self.seen = ops::Seen::now(&p);
+        }
+        written
+    }
+
+    fn write_to(&mut self, p: PathBuf) -> bool {
         // A csv holds the values of one sheet: it is written as csv, not as an
         // xlsx under a csv name, and it does not become the file being edited
         if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) {

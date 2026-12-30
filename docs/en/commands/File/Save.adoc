@@ -68,7 +68,12 @@ When you open a `.md`, it is saved as Markdown. Headings are written with `#`, b
 
 == Dialog
 
-No dialog opens. When you want to decide the name, use "Save As".
+Usually no dialog opens. When you want to decide the name, use "Save As".
+
+When another program changed the file while it was open, Save asks whether to write over it.
+Yes writes over it. What the file held before goes to the version history.
+No leaves the file as it is. Your changes stay on the screen, so you can use Save As to save them under another name.
+A file that was only written again with the same content is not asked about.
 
 If it cannot save, the reason appears at the bottom of the screen.
 If someone else has the same file open, the app stops without overwriting.
@@ -81,5 +86,8 @@ d.save("report.docx")
 b.save("sales.xlsx")
 d.save("report.md")      # Markdown. What could not be written is added to d.unsupported
 ----
+
+A workbook or document that is open in the app is saved with `wb.save()` and `doc.Doc.attach().save()`.
+When another program changed the file, nothing is written and an error is raised. Add `overwrite=True` to write over it.
 
 If you call `d.save("….docx")` on a docx with tracked changes, it writes them with the tracked changes kept.

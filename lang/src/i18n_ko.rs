@@ -3418,4 +3418,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sjis_ask_utf8", "Shift_JIS에 없는 문자가 있습니다: {}\nUTF-8로 저장할까요?"),
     ("sjis_missing", "Shift_JIS에 없는 문자가 있습니다: {}"),
     ("home_recover_note", "저장하지 못하고 종료된 문서와 통합 문서의 백업입니다. 선택하면 열립니다."),
+    ("changed_outside_ask", "“{}” 파일을 연 후에 다른 프로그램이 변경했습니다.\n저장하면 그 변경 내용을 덮어씁니다. 그래도 저장하시겠습니까?"),
+    ("changed_outside_not_saved", "저장하지 않았습니다. “{}” 파일을 연 후에 다른 프로그램이 변경했습니다. 다른 이름으로 저장하거나 덮어쓰기를 선택하십시오."),
 ];

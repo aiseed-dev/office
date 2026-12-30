@@ -20,6 +20,8 @@ pub(crate) enum MsgYes {
     OpenVersion(PathBuf),
     /// Save to this file in UTF-8, because Shift_JIS does not have all of its characters
     SaveUtf8(PathBuf),
+    /// Save to this file over what another program put there since it was read
+    SaveOver(PathBuf),
 }
 
 impl Writer {
@@ -46,6 +48,10 @@ impl Writer {
                 MsgYes::SignOver(p) => self.sign_file(&p),
                 MsgYes::OpenVersion(p) => self.open_version_now(&p),
                 MsgYes::SaveUtf8(p) => self.save_as_utf8(p),
+                MsgYes::SaveOver(p) => {
+                    self.allow_overwrite(&p);
+                    self.save_to(p);
+                }
             }
         }
     }

@@ -3570,5 +3570,7 @@
  "damaged_part_other": "Parte do ficheiro",
  "sjis_ask_utf8": "O Shift_JIS não tem estes carateres: {}\nGuardar em UTF-8?",
  "sjis_missing": "O Shift_JIS não tem estes carateres: {}",
- "home_recover_note": "Cópias de segurança de documentos e livros que terminaram sem guardar. Escolha uma para a abrir."
+ "home_recover_note": "Cópias de segurança de documentos e livros que terminaram sem guardar. Escolha uma para a abrir.",
+ "changed_outside_ask": "“{}” foi alterado por outro programa depois de o abrir.\nGuardar irá substituir essas alterações. Guardar mesmo assim?",
+ "changed_outside_not_saved": "Não guardado: “{}” foi alterado por outro programa depois de aberto. Guarde-o com outro nome ou permita a substituição."
 }

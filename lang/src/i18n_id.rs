@@ -3418,4 +3418,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sjis_ask_utf8", "Karakter ini tidak ada di Shift_JIS: {}\nSimpan dalam UTF-8?"),
     ("sjis_missing", "Karakter ini tidak ada di Shift_JIS: {}"),
     ("home_recover_note", "Cadangan dokumen dan buku kerja yang berakhir tanpa disimpan. Pilih salah satu untuk membukanya."),
+    ("changed_outside_ask", "“{}” diubah oleh program lain setelah Anda membukanya.\nMenyimpan akan menimpa perubahan tersebut. Tetap simpan?"),
+    ("changed_outside_not_saved", "Tidak disimpan: “{}” diubah oleh program lain setelah dibuka. Simpan dengan nama lain, atau izinkan penimpaan."),
 ];

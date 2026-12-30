@@ -609,6 +609,13 @@ The workbook shows what could be read, and the title bar says that the file is d
 The damaged file is never overwritten: Save opens Save As, with the name followed by "(recovered)".
 Check the values and formulas before you use the recovered workbook, because cells can be missing.
 
+== A workbook that another program changed
+
+When another program changed the file while it was open, Save asks whether to write over it.
+Yes writes over it. What the file held before goes to the version history.
+No leaves the file as it is. Your changes stay on the screen, so you can use Save As to save them under another name.
+A file that was only written again with the same content is not asked about.
+
 == Shared folders and locking
 
 On open, the app checks `.~lock.filename#` in the same place LibreOffice does.

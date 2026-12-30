@@ -29,6 +29,8 @@ mod verb_sheet;
 mod verb_table;
 mod damaged;
 pub use damaged::{damaged_at, guards, note_read, note_recover_damaged, recover_damaged, Damaged};
+mod seen;
+pub use seen::Seen;
 pub mod history;
 pub mod table;
 
@@ -388,6 +390,8 @@ pub trait Host {
     fn save(&mut self, _p: PathBuf) -> Result<(), String> {
         Err("この口では save はできません".into())
     }
+    /// The caller of `save` allows writing over what another program put into the file
+    fn allow_overwrite(&mut self, _p: &std::path::Path) {}
     /// ブックを閉じる(新しい空のブックに戻る)。未保存の確認は口の側で済み
     fn close_book(&mut self) -> Result<(), String> {
         Err("この口では close はできません".into())

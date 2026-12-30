@@ -266,6 +266,9 @@ impl Calc {
             J::Rename(from) => ui::folder::rename_to(from, &name).map(|to| {
                 if self.path.as_deref() == Some(from.as_path()) {
                     self.path = Some(to.clone());
+                    if let Some(s) = self.seen.as_mut() {
+                        s.moved(from, &to);
+                    }
                 }
                 ui::tf!("renamed",
                     to.file_name().unwrap_or_default().to_string_lossy().to_string()).to_string()
@@ -450,6 +453,8 @@ impl Calc {
             recovered_from: None,
             pw_first: None,
             damaged: Vec::new(),
+            seen: None,
+            reading: None,
             save_hint: None,
             want_xlsx: false,
             shown_src: None,

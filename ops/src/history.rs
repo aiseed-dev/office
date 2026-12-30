@@ -97,6 +97,13 @@ pub fn keep(p: &Path) {
     }
 }
 
+/// The file a kept version belongs to (`<folder>/.jo-history/<name>/<time>.<ext>`)
+pub fn original_of(q: &Path) -> Option<PathBuf> {
+    let of = q.parent()?;
+    let store = of.parent()?;
+    (store.file_name()? == ".jo-history").then(|| store.with_file_name(of.file_name().unwrap_or_default()))
+}
+
 /// 控えの一覧(新しい順)。`(画面に出す名前, 道)`。
 pub fn list(p: Option<&Path>) -> Vec<(String, PathBuf)> {
     let Some(dir) = p.and_then(store_dir) else { return Vec::new() };

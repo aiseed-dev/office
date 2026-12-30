@@ -231,6 +231,9 @@ impl Writer {
         if self.refuses_overwrite(&p) {
             return Err(self.status.to_string());
         }
+        if let Some(why) = self.refuses_changed(&p) {
+            return Err(why);
+        }
         self.save_to(p.clone());
         if self.dirty {
             return Err(self.status.to_string());

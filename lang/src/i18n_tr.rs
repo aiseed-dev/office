@@ -3418,4 +3418,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sjis_ask_utf8", "Shift_JIS şu karakterleri içermiyor: {}\nUTF-8 olarak kaydedilsin mi?"),
     ("sjis_missing", "Shift_JIS şu karakterleri içermiyor: {}"),
     ("home_recover_note", "Kaydedilmeden kapanan belgelerin ve çalışma kitaplarının yedekleri. Açmak için birini seçin."),
+    ("changed_outside_ask", "“{}” açıldıktan sonra başka bir program tarafından değiştirildi.\nKaydetmek bu değişikliklerin üzerine yazar. Yine de kaydedilsin mi?"),
+    ("changed_outside_not_saved", "Kaydedilmedi: “{}” açıldıktan sonra başka bir program tarafından değiştirildi. Başka bir adla kaydedin veya üzerine yazmaya izin verin."),
 ];

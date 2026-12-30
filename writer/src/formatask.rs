@@ -90,12 +90,40 @@ impl Writer {
             }
             return;
         }
+        if self.changed_outside(&p) {
+            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            self.status = ui::tf!("changed_outside_not_saved", name).into();
+            self.ask(ui::tf!("changed_outside_ask", name), MsgYes::SaveOver(p));
+            return;
+        }
         if let Some(ask) = self.format_conflict(&p) {
             self.status = ui::t!("format_ask_title").into();
             self.fmt_ask = Some(ask);
             return;
         }
         self.save_to_now(p);
+    }
+
+    /// Whether `p` is the file of this document and another program changed it since it was read
+    /// or saved here. A save to another name was asked by the dialog that gave the name
+    pub(crate) fn changed_outside(&self, p: &std::path::Path) -> bool {
+        self.path.as_deref() == Some(p) && self.seen.as_ref().is_some_and(|s| s.is_for(p) && s.changed())
+    }
+
+    /// The person allows writing over what is in the file now
+    pub(crate) fn allow_overwrite(&mut self, p: &std::path::Path) {
+        if let Some(s) = self.seen.as_mut().filter(|s| s.is_for(p)) {
+            s.allow();
+        }
+    }
+
+    /// For a caller that is not in front of the window (the socket, a program that holds the
+    /// view): the reason why `p` is not written, when another program changed it
+    pub(crate) fn refuses_changed(&self, p: &std::path::Path) -> Option<String> {
+        self.changed_outside(p).then(|| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            ui::tf!("changed_outside_not_saved", name).to_string()
+        })
     }
 
     /// The answer to the question: copy the format under another name (true) or use the format of
