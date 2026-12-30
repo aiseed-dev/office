@@ -1248,6 +1248,39 @@ mod tests {
         });
     }
 
+    /// Selecting a shape takes the selection away from a picture, so that Delete never takes the
+    /// picture too
+    #[gpui::test]
+    fn a_shape_that_is_selected_takes_the_selection_from_a_picture(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            this.sheet_mut().images.push(book::SheetImage {
+                file: String::new(),
+                look: Default::default(),
+                at: Pos::new(2, 1), dx_px: 0.0, dy_px: 0.0, width_px: 60.0, height_px: 40.0, data: vec![1], z: 0,
+            });
+            this.sheet_mut().shapes_new.push(book::SheetShape {
+                at: Pos::new(8, 4), width_px: 60.0, height_px: 40.0, fill: Some("FF0000".into()), ..Default::default()
+            });
+            let (px_, py) = this.cell_origin_px(Pos::new(2, 1)).unwrap();
+            let (sx, sy) = this.cell_origin_px(Pos::new(8, 4)).unwrap();
+            for right in [false, true] {
+                this.shape_sel = None;
+                this.mouse_down_at(px_ + 10.0, py + 10.0, false, false, 1);
+                this.mouse_up();
+                assert_eq!((this.img_sel, this.shape_sel), (Some(0), None));
+                if right {
+                    this.right_click_at(sx + 10.0, sy + 10.0);
+                } else {
+                    this.mouse_down_at(sx + 10.0, sy + 10.0, false, false, 1);
+                    this.mouse_up();
+                }
+                assert_eq!((this.img_sel, this.shape_sel), (None, Some(0)), "right = {right}");
+                assert!(!this.delete_selected_image());
+            }
+        });
+    }
+
     /// A picture of the opened file is selected by a click at any zoom, and a drag moves its
     /// anchor in the model (the xlsx writer then rewrites the anchor of the file)
     #[gpui::test]

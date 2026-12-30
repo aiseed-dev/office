@@ -2155,9 +2155,13 @@ impl Calc {
                 }
             }
         }
-        // 浮いている図形が最優先(セルの上に描かれているので)
+        // The shapes come first: they are drawn over the cells
         if let Some((i, (sx, sy), corner)) = self.shape_at(x, y) {
             self.commit();
+            // A picture or a shape of the file that was selected is so no longer: Delete would
+            // take it after the shape
+            self.img_sel = None;
+            self.rsel = None;
             // Ctrl+クリック = 選択に足す/外す(整列・分布の下ごしらえ)
             if ctrl {
                 if self.shape_sel == Some(i) {
@@ -2701,6 +2705,8 @@ impl Calc {
                 self.shape_multi.clear();
                 self.shape_sel = Some(i);
             }
+            self.img_sel = None;
+            self.rsel = None;
             self.menu_at = Some((x, y));
             self.menu_sub = None;
             self.menu_head = None;
