@@ -3817,6 +3817,11 @@ mod bundles_the_invoices {
             // 戻る
             this.show_doc(0);
             assert!(this.doc.body_text().contains("12,000"));
+            // From a cell of a table: the text of the next document is not written into its cells
+            this.doc.blocks.push(typeset::Block::Table(typeset::Table { rows: vec![vec![Default::default()]], ..Default::default() }));
+            this.switch_target(Target::Cell { table: 0, row: 0, col: 0 });
+            this.show_doc(2);
+            assert_eq!((this.target, this.ed.text().to_string()), (Target::Body, this.doc.body_text()));
         });
         let _ = std::fs::remove_dir_all(&dir);
     }

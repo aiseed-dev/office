@@ -326,12 +326,10 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
         }
         "set_text" => {
             let Some(t) = o.str("text") else { return ops::err("text がありません") };
-            w.checkpoint(false);
-            w.doc.set_body_text(&t);
-            w.ed = Editor::new(&w.doc.body_text());
-            w.dirty = true;
-            w.lay();
-            ok("")
+            one_step(w, |w| {
+                w.doc.set_body_text(&t);
+                Ok(String::new())
+            })
         }
         // 記入欄(様式の穴)の名前
         "fields" => {
@@ -377,15 +375,10 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             let (Some(name), Some(value)) = (o.str("name"), o.str("value")) else {
                 return ops::err("name と value が要ります");
             };
-            w.checkpoint(false);
-            let n = w.doc.set_sdt_text(&name, &value);
-            if n == 0 {
-                return ops::err(&format!("記入欄「{name}」が見つかりません"));
-            }
-            w.ed = Editor::new(&w.doc.body_text());
-            w.dirty = true;
-            w.lay();
-            ok(&format!("\"filled\":{n}"))
+            one_step(w, |w| match fill_named(&mut w.doc, &name, &value) {
+                0 => Err(format!("記入欄「{name}」が見つかりません")),
+                n => Ok(format!("\"filled\":{n}")),
+            })
         }
         // **1つの記入欄に入れる。** まとめて入れる形は、値の並びを浅い
         // JSON で運べないので、呼ぶ側が繰り返します(道具の側で回す)
@@ -395,13 +388,11 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             };
             let mut d = typeset::fill::Data::new();
             d.set(&name, value);
-            w.checkpoint(false);
-            let (doc, rep) = typeset::fill::fill(&w.doc, &d);
-            w.doc = doc;
-            w.ed = Editor::new(&w.doc.body_text());
-            w.dirty = true;
-            w.lay();
-            ok(&format!("\"unknown\":{},\"summary\":{}", rep.unknown.len(), q(&rep.summary())))
+            one_step(w, |w| {
+                let (doc, rep) = typeset::fill::fill(&w.doc, &d);
+                w.doc = doc;
+                Ok(format!("\"unknown\":{},\"summary\":{}", rep.unknown.len(), q(&rep.summary())))
+            })
         }
         "open" => {
             let Some(p) = o.str("path") else { return ops::err("path がありません") };
@@ -714,10 +705,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 let mut filled = 0usize;
                 let mut missing: Vec<String> = Vec::new();
                 for (n, v) in &pairs {
-                    let mut k = w.doc.set_sdt_text(n, v);
-                    if k == 0 {
-                        k = w.doc.odf_fill(n, v);
-                    }
+                    let k = fill_named(&mut w.doc, n, v);
                     if k == 0 {
                         missing.push(q(n));
                     } else {
@@ -737,15 +725,25 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
 fn one_step(w: &mut Writer, f: impl FnOnce(&mut Writer) -> Result<String, String>) -> String {
     let (depth, was) = (w.undo_stack.len(), w.acted);
     w.checkpoint(false);
+    let held = w.hold_caret();
     match f(w) {
         Ok(body) => {
-            w.after_block_edit();
+            w.after_block_edit(held);
             ok(&body)
         }
         Err(e) => {
             drop_checkpoint(w, depth, was);
             ops::err(&e)
         }
+    }
+}
+
+/// Fills the fields named `name`: the content controls of a docx, else the fill-in fields of an
+/// ODF document. The number filled
+fn fill_named(doc: &mut Document, name: &str, value: &str) -> usize {
+    match doc.set_sdt_text(name, value) {
+        0 => doc.odf_fill(name, value),
+        n => n,
     }
 }
 
@@ -834,8 +832,8 @@ impl Writer {
     }
 
     /// ブロックの語彙で文書を書き替えた後の整え(画面の字・書きかけの印・組み直し)
-    pub(crate) fn after_block_edit(&mut self) {
-        self.ed = Editor::new(&self.doc.body_text());
+    pub(crate) fn after_block_edit(&mut self, held: crate::doc::HeldCaret) {
+        self.take_text_again(held);
         self.dirty = true;
         self.lay();
     }
@@ -1031,6 +1029,102 @@ mod tests {
             assert_eq!(&this.ed.text()[sel], "計画様式");
             crate::rpc::handle(this, r#"{"cmd":"select","from":99}"#);
             assert_eq!(this.ed.cursor(), this.ed.text().len(), "past the end goes to the end");
+        });
+    }
+
+    /// The caret in a cell of a table: an edit that a program makes leaves the cell what it is, now
+    /// and at the next key (the text being edited is the cell's, not the body's)
+    #[gpui::test]
+    fn an_edit_of_a_program_leaves_the_cell_of_the_caret_alone(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            let src = "前の段落 {{name}}。\n\n|===\n|品目|数\n|外壁|3\n|===\n\n後の段落。\n";
+            let mut bad = Vec::new();
+            for cmd in [
+                r#"{"cmd":"replace_blocks","from":0,"to":0,"adoc":"直した段落。\n"}"#,
+                r#"{"cmd":"insert_blocks","at":0,"adoc":"足した段落。\n"}"#,
+                r#"{"cmd":"delete_blocks","from":2}"#,
+                r#"{"cmd":"format_blocks","from":0,"align":"center"}"#,
+                r#"{"cmd":"fill_one","name":"name","value":"山田"}"#,
+                r#"{"cmd":"set_text","text":"一行目"}"#,
+                r#"{"cmd":"delete_blocks","from":1}"#,
+            ] {
+                this.set_doc(typeset::adoc::parse(src).unwrap());
+                this.switch_target(Target::Cell { table: 0, row: 1, col: 0 });
+                let r = crate::rpc::handle(this, cmd);
+                assert!(r.starts_with("{\"ok\":true"), "{cmd}: {r}");
+                let body = this.doc.body_text();
+                this.flush_target();
+                let cells: Vec<String> = this.doc.tables().flat_map(|t| t.rows.iter().flatten().map(cell_text)).collect();
+                if !(cells.is_empty() || cells == ["品目", "数", "外壁", "3"]) || this.doc.body_text() != body {
+                    bad.push(format!("{cmd}: {cells:?} / {:?}", this.doc.body_text()));
+                }
+            }
+            assert!(bad.is_empty(), "{}", bad.join("\n"));
+        });
+    }
+
+    /// A field that is not there leaves no step of Undo, and `fill_field` fills the fields that
+    /// `fields` names, those of an ODF document too
+    #[gpui::test]
+    fn fill_field_fills_what_fields_names_and_a_refusal_is_no_step(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            this.set_doc(typeset::adoc::parse("本文。\n").unwrap());
+            let steps = this.undo_stack.len();
+            let r = crate::rpc::handle(this, r#"{"cmd":"fill_field","name":"無い","value":"x"}"#);
+            assert!(r.contains("\"err\""), "{r}");
+            assert_eq!(this.undo_stack.len(), steps, "a step of Undo for nothing");
+            // An input field of an odt
+            let mut d = Document::plain("山");
+            d.odf_source = true;
+            d.paragraphs_mut().next().unwrap().add_field(" FILLIN \"氏名\" ", 0, "山".len());
+            this.set_doc(d);
+            let r = crate::rpc::handle(this, r#"{"cmd":"fields"}"#);
+            assert!(r.contains("氏名"), "{r}");
+            let r = crate::rpc::handle(this, r#"{"cmd":"fill_field","name":"氏名","value":"川"}"#);
+            assert!(r.contains("\"filled\":1"), "{r}");
+            assert_eq!(this.ed.text(), "川");
+        });
+    }
+
+    /// The caret stays at its characters, in its cell, when a program changes something else; a
+    /// table put in before its table moves it along, and a table taken away sends it to the body
+    #[gpui::test]
+    fn the_caret_stays_where_it_is_when_a_program_edits(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            let src = "一番目。\n\n二番目。\n\n|===\n|品目|\n|外壁|3\n|===\n\n三番目。\n";
+            let table = r#"{"cmd":"insert_blocks","at":0,"adoc":"|===\n|甲|\n|乙|丙\n|===\n"}"#;
+            let run = |this: &mut Writer, cmd: &str| {
+                let r = crate::rpc::handle(this, cmd);
+                assert!(r.starts_with("{\"ok\":true"), "{cmd}: {r}");
+            };
+            // An empty cell: a table before it has an empty cell at the same place
+            for (row, col, text) in [(0, 1, ""), (1, 0, "外壁")] {
+                this.set_doc(typeset::adoc::parse(src).unwrap());
+                this.switch_target(Target::Cell { table: 0, row, col });
+                run(this, table);
+                assert_eq!(this.target, Target::Cell { table: 1, row, col });
+                assert_eq!(this.ed.text(), text);
+                run(this, r#"{"cmd":"delete_blocks","from":0}"#);
+                assert_eq!(this.target, Target::Cell { table: 0, row, col });
+            }
+            // The table of the caret is written again: the same cell, with its new text
+            run(this, r#"{"cmd":"replace_blocks","from":2,"adoc":"|===\n|品目|\n|内壁|3\n|===\n"}"#);
+            assert_eq!((this.target, this.ed.text()), (Target::Cell { table: 0, row: 1, col: 0 }, "内壁"));
+            // The table goes: the caret is at the end of the paragraph before it
+            run(this, r#"{"cmd":"delete_blocks","from":2}"#);
+            assert_eq!(this.target, Target::Body);
+            assert_eq!(this.ed.cursor(), "一番目。\n二番目。".len());
+            // In the body: a change before the selection carries it along, one after it does not
+            let at = this.ed.text().find("二").unwrap();
+            this.ed.move_to(at, false);
+            this.ed.move_to(at + "二番".len(), true);
+            run(this, r#"{"cmd":"replace_blocks","from":0,"adoc":"とても長い一番目。\n"}"#);
+            assert_eq!(&this.ed.text()[this.ed.selection()], "二番");
+            run(this, r#"{"cmd":"insert_blocks","at":3,"adoc":"末尾。\n"}"#);
+            assert_eq!(&this.ed.text()[this.ed.selection()], "二番");
         });
     }
 }

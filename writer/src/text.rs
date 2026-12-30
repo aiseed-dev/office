@@ -792,8 +792,9 @@ impl Writer {
         self.checkpoint(false);
         let data = typeset::fill::from_csv(&src, &group);
         let (out, rep) = typeset::fill::fill(&self.doc, &data);
+        let held = self.hold_caret();
         self.doc = out;
-        self.ed = Editor::new(&self.doc.body_text());
+        self.take_text_again(held);
         self.dirty = true;
         self.relayout();
         self.status = rep.summary().into();

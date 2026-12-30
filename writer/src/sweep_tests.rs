@@ -103,6 +103,43 @@ fn seed(this: &mut Writer, cx: &mut gpui::Context<Writer>) {
     this.ed.select_all();
 }
 
+/// The text being edited is the text of the place of the caret. When it is not, the next key
+/// writes the one over the other (the whole body into a cell).
+fn editor_holds_its_place(this: &Writer) -> Result<(), String> {
+    let there = this.target_text(this.target);
+    if there.as_deref() == Some(this.ed.text()) {
+        return Ok(());
+    }
+    Err(format!("{:?}: the editor has {:?}, the document {there:?}", this.target, this.ed.text()))
+}
+
+/// Every button of the ribbon with the caret in a cell of a table, in a docx and in an adoc.
+#[gpui::test]
+fn every_button_in_a_cell_leaves_the_editor_at_its_place(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let (mut bad, mut pressed) = (Vec::new(), 0);
+    let ids: BTreeSet<&str> =
+        face::ribbon::base().iter().flat_map(|t| t.cmds.iter()).filter(|c| c.ready && c.apps.doc && !EXTERNAL.contains(&c.id)).map(|c| c.id).collect();
+    for native in [false, true] {
+        for id in &ids {
+            with(&win, &w, cx, |this, _, cx| {
+                prepare_scene(this, Scene::Table, cx);
+                this.native = native;
+                assert!(matches!(this.target, Target::Cell { .. }));
+                editor_holds_its_place(this).expect("the scene");
+                this.run_cmd(id, cx);
+                if let Err(e) = editor_holds_its_place(this) {
+                    bad.push(format!("{id} (adoc: {native}): {e}"));
+                }
+                let _ = close_with_esc(this, cx);
+            });
+            pressed += 1;
+        }
+    }
+    assert!(pressed > 100, "only {pressed} buttons");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// A dialog or panel that asks for an OK is open (Enter confirms it).
 fn modal(this: &Writer) -> bool {
     // The panels of `dialog_open` (watermark, comment, bookmarks ...) are edited in place and
@@ -645,6 +682,7 @@ fn run_ctx_sweep_once(cx: &mut gpui::TestAppContext) -> CtxSeen {
                 this.menu_action(id, window, cx);
                 assert!(this.menu_at.is_none(), "{what}: the menu stays open");
                 no_unwired(this, &what);
+                editor_holds_its_place(this).unwrap_or_else(|e| panic!("{what}: {e}"));
             };
             let opened = with(&win, &w, cx, |this, window, cx| {
                 act(this, window, cx);

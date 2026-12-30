@@ -167,6 +167,28 @@ pub(crate) struct TableBlock {
     pub cells: Vec<(usize, usize)>,
 }
 
+/// Where the caret was before a change of the document (see [`Writer::hold_caret`])
+pub(crate) struct HeldCaret {
+    /// The table of the caret, as it was
+    table: Option<typeset::Table>,
+    /// How many tables the document had
+    tables: usize,
+    /// The byte of the body where the paragraphs before the table end
+    before: usize,
+}
+
+/// The place in `new` of the byte `at` of `old`: a place before or after what changed stays at
+/// the same characters, a place in it goes to its end
+fn carried(old: &str, new: &str, at: usize) -> usize {
+    let head = old.bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count();
+    if at <= head {
+        return at;
+    }
+    let room = old.len().min(new.len()) - head;
+    let tail = old.bytes().rev().zip(new.bytes().rev()).take(room).take_while(|(a, b)| a == b).count();
+    new.len() - (old.len() - at).min(tail)
+}
+
 impl Writer {
     /// The identity of this document tab (see `ops::next_tab_id`)
     pub fn tab_id(&self) -> u64 {
@@ -844,6 +866,67 @@ impl Writer {
             .nth(i)
     }
 
+    /// The text of the body or of a cell, as the editor holds it. `None`: there is no such cell
+    pub(crate) fn target_text(&self, target: Target) -> Option<String> {
+        match target {
+            Target::Body => Some(self.doc.body_text()),
+            Target::Cell { table, row, col } => {
+                self.doc.tables().nth(table).and_then(|t| t.rows.get(row)).and_then(|r| r.get(col)).map(cell_text)
+            }
+        }
+    }
+
+    /// Where the caret is, before a change that is made to the document and not through the
+    /// editor (by a program, by a merge). [`Self::take_text_again`] uses it after the change
+    pub(crate) fn hold_caret(&self) -> HeldCaret {
+        let table = match self.target {
+            Target::Body => None,
+            Target::Cell { table, .. } => self.doc.tables().nth(table).cloned(),
+        };
+        let mut before = 0;
+        if let Target::Cell { table, .. } = self.target {
+            let mut tables = 0;
+            for b in &self.doc.blocks {
+                match b {
+                    typeset::Block::Table(_) if tables == table => break,
+                    typeset::Block::Table(_) => tables += 1,
+                    typeset::Block::Para(p) => before += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1,
+                }
+            }
+        }
+        HeldCaret { table, tables: self.doc.tables().count(), before: before.saturating_sub(1) }
+    }
+
+    /// After a change made to the document itself, the editor takes the text of the document
+    /// again. It has to be the text of the place that is edited: with the text of the body and
+    /// the caret in a cell, the next key wrote the whole body into the cell. The caret stays
+    /// where it was; when its table is gone it goes to the body, where the table stood.
+    pub(crate) fn take_text_again(&mut self, held: HeldCaret) {
+        if let Target::Cell { table, row, col } = self.target {
+            let shifted = (table + self.doc.tables().count()).checked_sub(held.tables);
+            let same = |i: &usize| held.table.is_some() && self.doc.tables().nth(*i) == held.table.as_ref();
+            // Its table as it was, there or moved by the tables put in and taken out before it;
+            // else the table in its place, changed
+            let now = [Some(table), shifted].into_iter().flatten().find(same).or((shifted == Some(table)).then_some(table));
+            let next = now.map(|table| Target::Cell { table, row, col }).filter(|t| self.target_text(*t).is_some());
+            if let Some(next) = next {
+                self.target = next;
+            } else {
+                self.target = Target::Body;
+                self.ed = Editor::new(&self.doc.body_text());
+                self.ed.move_to(held.before, false);
+                return;
+            }
+        }
+        let text = self.target_text(self.target).unwrap_or_default();
+        let selected = self.ed.selection();
+        let backwards = self.ed.cursor() < selected.end;
+        let (from, to) = (carried(self.ed.text(), &text, selected.start), carried(self.ed.text(), &text, selected.end));
+        self.ed = Editor::new(&text);
+        self.ed.move_to(if backwards { to } else { from }, false);
+        self.ed.move_to(if backwards { from } else { to }, true);
+    }
+
     /// 編集先を切り替える。いまの内容を書き戻してから、次の文章を持つ。
     pub(crate) fn switch_target(&mut self, next: Target) {
         if self.target == next {
@@ -851,18 +934,7 @@ impl Writer {
         }
         self.flush_target();
         self.target = next;
-        let text = match next {
-            Target::Body => self.doc.body_text(),
-            Target::Cell { table, row, col } => self
-                .doc
-                .tables()
-                .nth(table)
-                .and_then(|t| t.rows.get(row))
-                .and_then(|r| r.get(col))
-                .map(cell_text)
-                .unwrap_or_default(),
-        };
-        self.ed = Editor::new(&text);
+        self.ed = Editor::new(&self.target_text(next).unwrap_or_default());
         // Euro-Office says nothing in the status bar when the caret moves between the body and a
         // table cell
         self.status = Default::default();
@@ -4401,6 +4473,8 @@ impl Writer {
         std::mem::swap(&mut self.doc, &mut self.docs[self.doc_at]);
         self.doc_at = i;
         std::mem::swap(&mut self.doc, &mut self.docs[i]);
+        // The cell of the caret is one of the document left
+        self.target = Target::Body;
         self.ed = Editor::new(&self.doc.body_text());
         self.lay();
     }
