@@ -39,12 +39,21 @@ aiseed office を `.dmg` で入れてある Mac では、先に「アプリケ�
 新しい版にするときは、`brew update` と `brew upgrade` を動かします。
 Homebrew を使わないときは、Releases のページにある 2 つの `.dmg` を開き、アプリを「アプリケーション」フォルダーに入れます。
 
-Windows、Intel の Mac、ほかの Linux には、インストーラーがありません。Python 3.10 以上、`git`、`ssh`、aiseed office を入れ、Releases のページから wheel(`officepress-<版>-py3-none-any.whl`)をダウンロードして、`pip install "officepress[app,cloudflare] @ file:///<wheel のパス>"` を実行します。
+Windows(64 ビット)では、https://github.com/aiseed-dev/office/releases[Releases のページ]から `officepress-<版>-windows-x86_64-setup.exe` をダウンロードして開きます。
 
-OfficePress は、デスクトップのメニュー(Mac では「アプリケーション」フォルダー)から起動します。前に使ったサイトが開きます。初めてのときは、最初の準備から始まります(第 2 部)。
+. インストーラーに署名が無いので、「Windows によって PC が保護されました」と表示されます。Releases のページからダウンロードしたファイルであることを確かめてから、「詳細情報」、「実行」の順に押します。
+. 言語を選び、画面の案内のとおりに進みます。管理者の権限は要りません。
+. 最後の画面で「完了」を押すと、OfficePress が起動します。次からは、スタートメニューから起動します。
+
+Python と `git` は、一緒に入ります。aiseed office が入っていない PC と、0.1.0-alpha.18 以前が入っている PC には、aiseed office も入ります。その前に、文書を保存して aiseed office を閉じてください。
+新しい版にするときは、新しい版の `setup.exe` を開きます。削除するときは、Windows の設定の「インストールされているアプリ」を使います。作ったサイトと aiseed office は残ります。
+
+Intel の Mac とほかの Linux には、インストーラーがありません。Python 3.10 以上、`git`、`ssh`、aiseed office を入れ、Releases のページから wheel(`officepress-<版>-py3-none-any.whl`)をダウンロードして、`pip install "officepress[app,cloudflare] @ file:///<wheel のパス>"` を実行します。
+
+OfficePress は、デスクトップのメニュー(Windows ではスタートメニュー、Mac では「アプリケーション」フォルダー)から起動します。前に使ったサイトが開きます。初めてのときは、最初の準備から始まります(第 2 部)。
 aiseed office が入っていないときは、入れ方が表示されます。
 
-フォルダーを指定するときは、ターミナルから起動します。Mac では、`officepress` のコマンドは Homebrew で入れたときに使えます。
+フォルダーを指定するときは、ターミナルから起動します。Mac では、`officepress` のコマンドは Homebrew で入れたときに使えます。Windows では、`%LOCALAPPDATA%\Programs\OfficePress\officepress.cmd` がコマンドです。
 
 [source,sh]
 ----

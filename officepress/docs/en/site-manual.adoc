@@ -39,12 +39,21 @@ If aiseed office is already there from its `.dmg`, first move it from the Applic
 To update, run `brew update` and `brew upgrade`.
 Without Homebrew, open the two `.dmg` files of the Releases page and put the apps into the Applications folder.
 
-There is no installer for Windows, Macs with an Intel processor and other Linux systems. There, install Python 3.10 or later, `git`, `ssh` and aiseed office, download the wheel (`officepress-<version>-py3-none-any.whl`) from the Releases page, and run `pip install "officepress[app,cloudflare] @ file:///<path of the wheel>"`.
+On Windows (64-bit), download `officepress-<version>-windows-x86_64-setup.exe` from the https://github.com/aiseed-dev/office/releases[Releases page] and open it.
 
-Start OfficePress from the menu of the desktop (on a Mac, from the Applications folder). It opens the site you used last. The first time, it starts with the first setup (Part 2).
+. The installer is not signed, so Windows shows "Windows protected your PC". Check that the file is from the Releases page, then press *More info* and *Run anyway*.
+. Choose the language and follow the pages. Administrator rights are not needed.
+. On the last page, OfficePress starts when you press *Finish*. Later, start it from the Start menu.
+
+Python and `git` are inside. aiseed office is installed too when the PC does not have it, or has 0.1.0-alpha.18 or older. Save your documents and close aiseed office before that.
+To update, open the `setup.exe` of the new version. To remove OfficePress, use *Installed apps* in the settings of Windows. Your sites and aiseed office stay.
+
+There is no installer for Macs with an Intel processor and other Linux systems. There, install Python 3.10 or later, `git`, `ssh` and aiseed office, download the wheel (`officepress-<version>-py3-none-any.whl`) from the Releases page, and run `pip install "officepress[app,cloudflare] @ file:///<path of the wheel>"`.
+
+Start OfficePress from the menu of the desktop (on Windows, from the Start menu; on a Mac, from the Applications folder). It opens the site you used last. The first time, it starts with the first setup (Part 2).
 If aiseed office is not installed, a message says how to install it.
 
-To choose the folder, start it from a terminal (on a Mac, the command `officepress` is there when Homebrew installed it):
+To choose the folder, start it from a terminal (on a Mac, the command `officepress` is there when Homebrew installed it; on Windows, it is `%LOCALAPPDATA%\Programs\OfficePress\officepress.cmd`):
 
 [source,sh]
 ----

@@ -28,11 +28,17 @@ link:https://brew.sh/ja/[Homebrew] を入れてから、ターミナルで次の
 brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
 ----
 
+=== Windows(64 ビット)
+
+. link:https://github.com/aiseed-dev/office/releases[Releases のページ]から、`officepress-<版>-windows-x86_64-setup.exe` をダウンロードして開きます。aiseed office も一緒に入ります。
+. 「Windows によって PC が保護されました」と表示されたら、「詳細情報」、「実行」の順に押します。インストーラーに署名が無いために出る表示です。
+. 画面の案内のとおりに進み、最後に「完了」を押します。
+
 ほかの PC に入れる方法は、link:https://github.com/aiseed-dev/office/blob/main/officepress/docs/ja/site-manual.adoc[詳しい手引き]の「必要な物」にあります。
 
 == 使い方を選ぶ
 
-デスクトップのメニュー(Mac では「アプリケーション」フォルダー)から、OfficePress を起動します。
+デスクトップのメニュー(Windows ではスタートメニュー、Mac では「アプリケーション」フォルダー)から、OfficePress を起動します。
 
 image::images/shot-mode.svg[最初の準備の画面]
 

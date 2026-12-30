@@ -19,6 +19,8 @@ macOS (Apple silicon), with [Homebrew](https://brew.sh):
 
     brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
 
+Windows (64-bit): open `officepress-<version>-windows-x86_64-setup.exe` of the [Releases page](https://github.com/aiseed-dev/office/releases). It brings Python, `git` and aiseed office, and needs no administrator rights. It is not signed, so Windows asks first: *More info*, then *Run anyway*.
+
 OfficePress is not on PyPI. For the other systems the wheel is on the Releases page (Python 3.10 or later, `git`, `ssh` and aiseed office are needed too):
 
     pip install "officepress[app,cloudflare] @ file:///<path of the wheel>"
