@@ -57,6 +57,9 @@ DESIGN_NOTES = "AI向けの説明.md"
 # The picture of the design in the list of the app, as in a theme of WordPress: not published.
 DESIGN_SHOT = "screenshot.png"
 PAGE_SUFFIXES = (".md", ".adoc", ".html")
+# For every `subprocess.run` of a command: the app has no console on Windows, and without this
+# each `git` would open a black window for a moment.
+NO_CONSOLE = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if os.name == "nt" else {}
 MANIFEST = ".site-files"
 NOT_FOUND = "404.html"
 
@@ -2090,7 +2093,7 @@ def _former_names(folder: str) -> tuple:
     def git(*args, data=None):
         try:
             return subprocess.run(["git", "-c", "core.quotepath=off", "-C", folder, *args], input=data,
-                                  capture_output=True, check=False).stdout
+                                  capture_output=True, check=False, **NO_CONSOLE).stdout
         except OSError:
             return b""
 
@@ -2394,8 +2397,17 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+def use_own_git():
+    """The package for Windows has a git of its own, next to its Python: Windows comes with none.
+    It is the first one on PATH, so that every PC uses the version that was tested."""
+    d = os.path.join(os.path.dirname(sys.prefix), "git", "cmd")
+    if os.name == "nt" and os.path.isfile(os.path.join(sys.prefix, "officepress-app")) and os.path.isdir(d):
+        os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+
+
 def main(argv: list | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    use_own_git()
     if argv and argv[0] == "app":
         from . import _siteapp
         return _siteapp.main(argv[1:])

@@ -197,7 +197,7 @@ def _run(cmd: list, *, input: bytes | None = None, env: dict | None = None, time
          cwd: str | None = None) -> _R:
     try:
         cp = subprocess.run(cmd, input=input, capture_output=True, env=env or _env(), timeout=timeout,
-                            cwd=cwd)
+                            cwd=cwd, **_site.NO_CONSOLE)
     except FileNotFoundError:
         raise SiteError(f"the command '{cmd[0]}' is not installed")
     except subprocess.TimeoutExpired:

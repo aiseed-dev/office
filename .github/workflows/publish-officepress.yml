@@ -2,7 +2,8 @@
 # apt repository of aiseed office.
 #
 # OfficePress is an app, not a package of PyPI (decided on 2026-12-26). The release has the .deb
-# for Debian and Ubuntu, the .dmg for macOS (Apple silicon), and the wheel for the other systems.
+# for Debian and Ubuntu, the .dmg for macOS (Apple silicon), the setup.exe for Windows, and the
+# wheel for the other systems.
 # After it, the Homebrew tap is updated (homebrew-tap.yml).
 # The page of OfficePress on aiai.aiseed.dev links to the files of one version (`releases/latest` is
 # aiseed office), so whoever keeps that page has to get the new links after every release.
@@ -123,6 +124,112 @@ jobs:
           path: officepress-macos.png
           if-no-files-found: ignore
 
+  windows:
+    # On its own, as macOS: a failure here does not hold back the .deb (release-windows)
+    needs: [build]
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: officepress-dist
+          path: dist
+      - name: Download the setup.exe of aiseed office, which goes into this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release list --limit 200 --json tagName,isDraft \
+                  --jq '[.[] | select(.isDraft | not) | .tagName | select(startswith("app-v"))][0]')"
+          gh release download "$tag" --pattern 'aiseed-office-*-windows-x86_64-setup.exe' --dir office
+      - name: Build the setup.exe
+        run: |
+          ls "/c/Program Files (x86)/Inno Setup "*/ISCC.exe || choco install innosetup --no-progress -y
+          packaging/make-officepress-windows.sh dist/*.whl office/*-setup.exe
+          ls -l packaging/out/*.exe
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: officepress-windows
+          path: packaging/out/officepress-*-setup.exe
+      - name: Install it, and make a site with only what it brought
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $setup = Get-ChildItem packaging/out/officepress-*-setup.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -PassThru -Wait -ArgumentList `
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log"
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 60; throw "exit code $($p.ExitCode)" }
+          $programs = "$env:LOCALAPPDATA\Programs"
+          foreach ($f in "$programs\aiseed office\aiseed-office.exe", "$programs\OfficePress\python\pythonw.exe",
+                         "$programs\OfficePress\THIRD-PARTY.txt",
+                         "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\OfficePress.lnk") {
+            if (-not (Test-Path $f)) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 60; throw "not installed: $f" }
+          }
+          # neither the git nor the Python of this machine
+          $path = $env:PATH
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          if (Get-Command git -ErrorAction Ignore) { throw "git is on the short PATH" }
+          $press = "$programs\OfficePress\officepress.cmd"
+          $site = "$env:RUNNER_TEMP\試しのサイト"
+          & $press setup-personal $site --title "試し" --name "山田" --project officepress-check
+          & $press new $site "最初の記事"
+          & $press save $site
+          & $press build $site
+          & $press history $site
+          if (-not (Test-Path "$site\公開\index.html")) { throw "no front page" }
+          & "$programs\OfficePress\python\python.exe" -X utf8 -I -c "import flet, officework.flet, cf_publish, PIL; from officework import app; assert app._exe(), 'aiseed office is not found'"
+          $env:PATH = $path
+      - name: Run the tests with the Python of OfficePress
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python="$(cygpath -m "$LOCALAPPDATA")/Programs/OfficePress/python/python.exe"
+          tests="$(cygpath -m "$GITHUB_WORKSPACE")/officepress/tests"
+          cd "$RUNNER_TEMP"
+          for t in "$tests"/test_*.py; do echo "== $t"; "$python" -B -P "$t"; done
+      - name: A picture of the app on the screen (to look at; it does not fail the build)
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\OfficePress.lnk"
+          Start-Sleep -Seconds 30
+          Get-Process | Where-Object { $_.Name -match "aiseed|python" } | Format-Table Id, Name, MainWindowTitle
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\officepress-windows.png")
+          Get-Process aiseed-office, pythonw -ErrorAction Ignore | Stop-Process -Force
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: always()
+        with:
+          name: officepress-windows-screen
+          path: officepress-windows.png
+          if-no-files-found: ignore
+      - name: Install it over itself, then remove it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $quiet = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          $app = "$env:LOCALAPPDATA\Programs\OfficePress"
+          # a file of an older version must not stay
+          Set-Content "$app\python\Lib\site-packages\officepress\gone.py" "x"
+          $setup = Get-ChildItem packaging/out/officepress-*-setup.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -PassThru -Wait -ArgumentList $quiet
+          if ($p.ExitCode -ne 0) { throw "the update: exit code $($p.ExitCode)" }
+          if (Test-Path "$app\python\Lib\site-packages\officepress\gone.py") { throw "an old file stayed" }
+          $un = Get-ChildItem "$app\unins*.exe" | Select-Object -First 1
+          Start-Process $un.FullName -Wait -ArgumentList $quiet
+          Start-Sleep -Seconds 5
+          if (Test-Path "$app\python") { throw "it is not removed" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\aiseed office\aiseed-office.exe")) { throw "aiseed office is gone" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\試しのサイト\サイト.toml")) { throw "the site is gone" }
+
   release:
     needs: [build]
     if: startsWith(github.ref, 'refs/tags/officepress-v')
@@ -175,6 +282,23 @@ jobs:
             exit 1
           fi
           gh release upload "$GITHUB_REF_NAME" dist/*.dmg --clobber
+
+  release-windows:
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.windows.result == 'success' }}
+    needs: [windows, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # needed to put the file on the release
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: officepress-windows
+          path: dist
+      - name: Add the setup.exe to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.exe --clobber
 
   homebrew:
     needs: [release-mac]

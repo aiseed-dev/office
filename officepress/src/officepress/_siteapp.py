@@ -901,7 +901,7 @@ def copy_text(text: str) -> bool:
     for cmd in tools:
         if shutil.which(cmd[0]):
             try:
-                cp = subprocess.run(cmd, input=data, capture_output=True, timeout=10)
+                cp = subprocess.run(cmd, input=data, capture_output=True, timeout=10, **_site.NO_CONSOLE)
             except (OSError, subprocess.TimeoutExpired):
                 continue
             if cp.returncode == 0:
@@ -977,6 +977,10 @@ def show_problem(text: str):
                         'display dialog (item 1 of argv) with title "OfficePress" '
                         'buttons {"OK"} default button 1 with icon stop',
                         "-e", "end run", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, text, "OfficePress", 0x10 | 0x10000)     # an error, in front
         return
     if sys.platform != "linux":
         return
@@ -3272,6 +3276,11 @@ def main(argv: list | None = None) -> int:
         if not isinstance(e.code, str):
             raise
         show_problem(e.code)
+        return 1
+    except Exception as e:
+        if sys.stderr is not None:      # a terminal or the log of the desktop gets the traceback
+            raise
+        show_problem(f"OfficePress を続けられませんでした。\n\n{type(e).__name__}: {e}")
         return 1
     return 0
 

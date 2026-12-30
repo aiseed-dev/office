@@ -133,7 +133,71 @@ try:
     check(False, "another exit code goes on")
 except SystemExit as e:
     check(e.code == 3, e.code)
+# started from an icon on Windows: there is no stderr, so the reason goes into a dialog
+
+
+def breaks(_folder):
+    raise ValueError("no disk")
+
+
+app.run_app, real_err = breaks, sys.stderr
+try:
+    app.main(["x"])
+    check(False, "with a terminal the traceback goes on")
+except ValueError:
+    pass
+sys.stderr = None
+try:
+    code = app.main(["x"])
+finally:
+    sys.stderr = real_err
+check(code == 1 and "ValueError: no disk" in said[-1], said)
 window._exe, app.run_app, app.show_problem, app.start_folder = real
+import ctypes
+boxes, real_platform, real_dll = [], sys.platform, getattr(ctypes, "windll", None)
+ctypes.windll = types.SimpleNamespace(user32=types.SimpleNamespace(MessageBoxW=lambda *a: boxes.append(a)))
+sys.platform, sys.stderr = "win32", None
+try:
+    app.show_problem("理由")
+finally:
+    sys.platform, sys.stderr = real_platform, real_err
+    if real_dll is None:
+        del ctypes.windll
+    else:
+        ctypes.windll = real_dll
+check(len(boxes) == 1 and boxes[0][1:3] == ("理由", "OfficePress"), boxes)
+# every command starts without a black window on Windows
+check((site.NO_CONSOLE == {}) == (os.name != "nt"), site.NO_CONSOLE)
+flags, real_run = [], subprocess.run
+site_flags = dict(site.NO_CONSOLE)
+site.NO_CONSOLE["creationflags"] = 0x08000000
+subprocess.run = lambda cmd, **kw: flags.append((cmd[0], kw.get("creationflags"))) or types.SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+real_which, shutil.which = shutil.which, lambda name: name
+try:
+    ops._git(root, "status")
+    app.copy_text("x")
+    os.makedirs(os.path.join(root, "named", ".git"))
+    site._former_names(os.path.join(root, "named"))
+finally:
+    subprocess.run, shutil.which = real_run, real_which
+    site.NO_CONSOLE.clear()
+    site.NO_CONSOLE.update(site_flags)
+check(len(flags) >= 3 and all(f == 0x08000000 for _c, f in flags), flags)
+# the git of the package for Windows comes first on PATH, and only there
+pack, real_prefix, real_name, real_path = os.path.join(root, "pack"), sys.prefix, os.name, os.environ["PATH"]
+own = os.path.join(pack, "git", "cmd")
+os.makedirs(own)
+os.makedirs(os.path.join(pack, "python"))
+try:
+    for name, marked, want in (("nt", False, False), ("posix", True, False), ("nt", True, True)):
+        if marked:
+            open(os.path.join(pack, "python", "officepress-app"), "w").close()
+        sys.prefix, os.name = os.path.join(pack, "python"), name
+        site.use_own_git()
+        sys.prefix, os.name = real_prefix, real_name
+        check((os.environ["PATH"] == own + os.pathsep + real_path) == want, (name, marked, os.environ["PATH"]))
+finally:
+    sys.prefix, os.name, os.environ["PATH"] = real_prefix, real_name, real_path
 
 # 外観
 from officepress import _design, _menus

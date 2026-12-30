@@ -116,8 +116,8 @@ PACKAGE_PYTHON = "/opt/officepress/python/bin/python3"
 
 
 def packaged() -> bool:
-    """True when this Python is the one inside the OfficePress package (`.deb`). The package
-    puts the file `officepress-app` in the folder of its Python."""
+    """True when this Python is the one inside the OfficePress package (`.deb`, `.dmg` or
+    `setup.exe`). The package puts the file `officepress-app` in the folder of its Python."""
     return os.path.isfile(os.path.join(sys.prefix, "officepress-app"))
 
 

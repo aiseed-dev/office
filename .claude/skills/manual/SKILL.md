@@ -106,3 +106,5 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 
 - officepress/docs/manual: 英語版がありません(2 ページと図の文字。図の文字は `figures.py` の `WORDS` に英語を足します)
 - from-excel(ja/en): 確かめていないのは、スクリーンリーダー(AccessKit の配線は支援技術が無いと見られません)です
+- OfficePress の手引き・README・変更点(ja/en): Windows の `setup.exe` はまだ書いていません。Windows で動くのを見た後、
+  公開のタグを打つ前に書きます
