@@ -59,7 +59,8 @@ get "$GIT_ZIP" "$GIT_SHA" "https://github.com/git-for-windows/git/releases/downl
 rm -rf "packaging/out/windows-officepress"
 mkdir -p "$DIST/git"
 tar xzf "$PY_TGZ" -C "$DIST"
-unzip -q "$GIT_ZIP" -d "$DIST/git"
+# The Git Bash of the GitHub runner has no unzip
+"$PY/python.exe" -I -m zipfile -e "$GIT_ZIP" "$DIST/git"
 # `site.use_own_git()` looks for this folder
 [ -f "$DIST/git/cmd/git.exe" ] || { echo "error: no cmd/git.exe in $GIT_ZIP" >&2; exit 1; }
 # THIRD-PARTY.txt names the two licences
@@ -80,7 +81,8 @@ rm -rf "${PY:?}"/{Scripts,include,libs,tcl} "${PY:?}"/DLLs/_tkinter* "${PY:?}"/D
   "${LIB:?}/site-packages/pip" "${LIB:?}"/site-packages/pip-*
 find "$PY" -name '*.pdb' -delete
 find "$PY" -name __pycache__ -type d -prune -exec rm -rf {} +
-"$PY/python.exe" -I -m compileall -q -j 0 --invalidation-mode unchecked-hash -s "$DIST" "$LIB" > /dev/null
+"$PY/python.exe" -I -m compileall -q -j 0 --invalidation-mode unchecked-hash \
+  -s "$(cygpath -w "$DIST")" "$(cygpath -w "$LIB")" > /dev/null
 
 # ---- 3. the command, the icon and the licences --------------------------------------
 # -I: the settings and the packages of the user's own Python are not used.
