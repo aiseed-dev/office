@@ -67,7 +67,7 @@ The screen has the same order and the same names as the management screens of Wo
 |===
 |Menu |Screens |What they are for
 
-|ダッシュボード (dashboard) |ホーム |The state of the site, and a place to note a draft
+|ダッシュボード (dashboard) |ホーム, 更新 |The state of the site, and a place to note a draft. 更新 looks for a newer version of OfficePress
 |投稿 (posts) |投稿一覧, 投稿を追加, カテゴリー, タグ |Posts: the pages with a date, such as news
 |メディア (media) |ライブラリ |The pictures of the site
 |固定ページ (pages) |固定ページ一覧, 固定ページを追加 |Pages without a date, such as "About us"
@@ -100,6 +100,22 @@ image::../images/dashboard.png[The dashboard,720]
 
 公開済み means that the post is neither a draft nor scheduled. It is on the site after the next 公開.
 A quick draft is a file already. Press 下書きで保存 to record it.
+
+=== Looking for a new version
+
+更新 (updates), under ダッシュボード, shows the version in use and the button 更新を確認 (check for updates). Only this button looks for a new version: OfficePress connects to GitHub (`api.github.com`) when you press it, and never by itself. It sends nothing about the site or this PC.
+
+[cols="1,2"]
+|===
+|Answer |What to do
+
+|最新の版です。 |Nothing: the version in use is the newest
+|新しい版 … があります。次のコマンドで更新できます。 |Press コピー and run the command in a terminal. This is shown when OfficePress was installed with apt or Homebrew
+|新しい版 … があります。 |Press ダウンロードのページを開く. The page of the new version opens in the browser: download the file for your PC and install it as the first time
+|更新を確認できませんでした。… |GitHub did not answer. Check the network and press the button again later
+|===
+
+A version is shown when its file for your system is there. An alpha or a beta is offered only when the version in use is an alpha, a beta or a release candidate.
 
 === The list of posts
 

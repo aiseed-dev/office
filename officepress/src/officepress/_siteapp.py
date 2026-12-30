@@ -277,6 +277,7 @@ from . import _simpleapp as simpleapp  # noqa: E402
 from . import _shopapp as shopapp  # noqa: E402
 from . import _blockapp as blockapp  # noqa: E402
 from . import _pluginapp as pluginapp  # noqa: E402
+from . import _updateapp as updateapp  # noqa: E402
 T.update(formapp.T)
 T.update(pluginapp.T)
 T.update(memberapp.T)
@@ -284,6 +285,7 @@ T.update(chatapp.T)
 T.update(simpleapp.T)
 T.update(shopapp.T)
 T.update(blockapp.T)
+T.update(updateapp.T)
 
 
 def t(key: str, **kw) -> str:
@@ -392,7 +394,7 @@ def list_columns(width: float, pages: bool = False) -> list:
 # The menu at the left, in the order of WordPress: (section, icon, [(screen, label)]). What
 # OfficePress does not have is not shown.
 MENU = [
-    ("dashboard", "DASHBOARD", [("dashboard", "m_home")]),
+    ("dashboard", "DASHBOARD", [("dashboard", "m_home"), ("updates", "m_updates")]),
     ("posts", "PUSH_PIN", [("posts", "m_all_posts"), ("new_post", "m_add_post"),
                            ("categories", "m_categories"), ("tags", "m_tags")]),
     ("media", "PERM_MEDIA", [("library", "m_library")]),
@@ -410,7 +412,7 @@ MENU = [
 
 
 # The screens for a writer who may change only their own drafts, as WordPress shows them to a contributor
-LIMITED_SCREENS = ("dashboard", "posts", "new_post", "profile", "history", "setup")
+LIMITED_SCREENS = ("dashboard", "updates", "posts", "new_post", "profile", "history", "setup")
 
 
 SHOP_SECTIONS = ("products", "orders")
@@ -1040,7 +1042,7 @@ PANEL_WIDTH = 280       # the settings beside the document, as in the block edit
 
 
 class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScreens, chatapp.ChatScreens,
-              simpleapp.SimpleScreens, shopapp.ShopScreens, blockapp.BlockScreens):
+              simpleapp.SimpleScreens, shopapp.ShopScreens, blockapp.BlockScreens, updateapp.UpdateScreens):
     """The screens. One page; the body is replaced when the screen changes."""
 
     def __init__(self, page, folder: str | None):
@@ -1210,7 +1212,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             label, size=size, color=color, weight=ft.FontWeight.W_600 if bold else None))
 
     def go(self, screen: str):
-        fn = {"dashboard": self.go_dashboard, "posts": self.go_posts, "new_post": self.show_new, "categories": self.go_categories,
+        fn = {"dashboard": self.go_dashboard, "updates": self.go_updates, "posts": self.go_posts, "new_post": self.show_new, "categories": self.go_categories,
               "tags": self.go_tags, "library": self.go_images, "pages": self.go_pages,
               "new_page": self.show_new_page, "comments": self.go_comments,
               "forms": self.go_forms, "new_form": self.go_new_form, "inquiries": self.go_inquiries,

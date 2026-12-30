@@ -45,6 +45,7 @@ from officepress import _shop as shop  # noqa: E402
 from officepress import _siteapp as app  # noqa: E402
 from officepress import _siteops as ops  # noqa: E402
 from officepress import _toc as toc  # noqa: E402
+from officepress import _updates as updates  # noqa: E402
 from officepress import site  # noqa: E402
 
 os.environ["PYTHONPATH"] = os.path.dirname(os.path.dirname(os.path.abspath(site.__file__)))
@@ -260,6 +261,43 @@ async def drive(page):
     check(not os.path.exists(f) and a.status.value == a.words("trashed_ok"), a.error.value)
     await a.do_restore("ごみ箱/" + rel)
     check(os.path.isfile(f) and not a.error.value, a.error.value)
+
+    # 更新: nothing is asked before the button, and an answer that comes late stays off another screen
+    asked, real_check, real_open, real_copy = [], updates.check, webbrowser.open, app.copy_text
+    opened, copied, answer = [], [], [None]
+
+    def look():
+        asked.append(1)
+        if isinstance(answer[0], Exception):
+            raise answer[0]
+        return answer[0]
+    updates.check, webbrowser.open = look, opened.append
+    app.copy_text = lambda text: copied.append(text) or True
+    await call(a.go("updates"))
+    check(not asked and any("0.1.0" in w for w in words(a.body)) and t("up_latest") not in words(a.body), words(a.body))
+    await click(a.body, t("up_check"))
+    check(asked == [1] and t("up_latest") in words(a.body) and t("up_checking") not in words(a.body), words(a.body))
+    answer[0] = updates.Update("0.9.0", "https://github.com/aiseed-dev/office/releases/tag/officepress-v0.9.0")
+    await click(a.body, t("up_check"))
+    check(t("up_new", version="0.9.0") in words(a.body) and t("up_copy") not in words(a.body), words(a.body))
+    await click(a.body, t("up_page"))
+    check(opened == [answer[0].page], opened)
+    answer[0] = updates.Update("0.9.0", "x", "brew update")
+    await click(a.body, t("up_check"))
+    check("brew update" in words(a.body) and t("up_page") not in words(a.body), words(a.body))
+    await click(a.body, t("up_copy"))
+    check(copied == ["brew update"] and a.status.value == t("copied"), copied)
+    answer[0] = ops.SiteError("GitHub: 500")
+    await click(a.body, t("up_check"))
+    check(t("up_failed") in words(a.body) and not any("500" in w for w in words(a.body)), words(a.body))
+    answer[0] = None
+    late = asyncio.ensure_future(a.do_check_updates())
+    await asyncio.sleep(0)
+    check(t("up_checking") in words(a.body), words(a.body))
+    await call(a.go("menus"))
+    await late
+    check(t("save_menu") in words(a.body) and t("up_latest") not in words(a.body), words(a.body))
+    updates.check, webbrowser.open, app.copy_text = real_check, real_open, real_copy
 
     # 外観: a menu is written, a theme is changed
     await call(a.go("menus"))

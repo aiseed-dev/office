@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+* The new screen 更新, under ダッシュボード, has the button 更新を確認. It asks GitHub whether there is a newer version, and shows the command of apt or Homebrew, or a button that opens the download page. OfficePress connects only when the button is pressed.
 * A folder can have a page that lists what is in it, by date or by number: the table `[一覧.<folder>]` of サイト.toml. The breadcrumbs and the links before and after follow the list.
 * A site can have more than one language: the table `[言語.<code>]` and a folder with the name of the code. Each language has its own front page, lists, menu, feed and 404 page. Every page has links to the other languages, and `hreflang` for search engines. 英語版を追加 in the list of posts makes the page in the other language. The command is `officepress translate`, and the operations are `add_translation` and `translations`. The fixed texts of a design are changed with `[言語.<code>.文言]`. A design made before needs the mark `{言語の切り替え}`.
 * The folder `静的ファイル/` is published as it is, for JavaScript, pages of other programs, `_headers` and `_redirects`. Names that begin with a dot are left out, except `.well-known`.

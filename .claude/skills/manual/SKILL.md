@@ -108,3 +108,4 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 - from-excel(ja/en): 確かめていないのは、スクリーンリーダー(AccessKit の配線は支援技術が無いと見られません)です
 - OfficePress の手引き・README・変更点(ja/en): Windows の `setup.exe` はまだ書いていません。Windows で動くのを見た後、
   公開のタグを打つ前に書きます
+- OfficePress の手引きの図 `dashboard.png`: メニューに「ホーム」「更新」が出る前の画面です
