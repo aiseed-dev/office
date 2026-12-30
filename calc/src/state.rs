@@ -1736,15 +1736,25 @@ impl Calc {
         n.max(3)
     }
 
+    /// The height in which rows are seen in full: the grid pane as drawn, without the column
+    /// headers and the scroll bar at its bottom
+    pub(crate) fn rows_h(&self) -> f32 {
+        if self.part.is_some() {
+            // The pane only; a row at the bottom may be cut off
+            return self.view_h_px - self.head_h() - EST_ROW_H;
+        }
+        match self.pane_box.get().3 {
+            h if h > 0.0 => h - self.head_h() - self.ui_scale * ui::scrollbar::THICKNESS,
+            // Before the window is drawn: about what the ribbon, the bars and the tabs take
+            _ => self.view_h_px - 270.0,
+        }
+    }
+
     /// For edge scrolling and page moves: the number of rows that are certainly fully
     /// visible, with the parts that are not content (ribbon, formula bar, sheet tabs,
     /// status bar) subtracted
     pub(crate) fn rows_snug(&self) -> u32 {
-        // The application's ribbon, formula bar, tabs and status bar take about
-        // 270; a part has the grid pane only (its header row and a row that may
-        // be cut off are left out)
-        let chrome = if self.part.is_some() { self.head_h() + EST_ROW_H } else { 270.0 };
-        self.rows_fit_in(self.view_h_px - chrome)
+        self.rows_fit_in(self.rows_h())
     }
 
     /// 窓に入る列数(rows_fit と同じ役割)

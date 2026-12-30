@@ -566,4 +566,26 @@ mod tests {
             assert_eq!(this.input.text(), "typed", "the entry is lost");
         });
     }
+
+    /// The row that is gone to is seen in full, above the scroll bar, at any size of the screen's
+    /// parts and at any zoom
+    #[gpui::test]
+    fn the_row_that_is_gone_to_is_above_the_scroll_bar(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            for (us, pane_h, zoom) in [(1.0f32, 525.0f32, 1.0f32), (1.5, 380.0, 1.0), (1.0, 525.0, 2.0), (2.0, 300.0, 0.5)] {
+                (this.ui_scale, this.zoom) = (us, zoom);
+                (this.view_w_px, this.view_h_px) = (1260.0, 770.0);
+                this.pane_box.set((0.0, 245.0, 1200.0, pane_h));
+                this.view = Pos::new(0, 0);
+                assert!(this.go_to_cell(0, Pos::new(59, 1), None));
+                let (_, y) = this.cell_origin_px(this.cursor).unwrap();
+                let bottom = y + this.row_px(59);
+                let end = pane_h - us * ui::scrollbar::THICKNESS;
+                assert!(bottom <= end + 0.5, "{us} {zoom}: the row ends at {bottom}, the pane at {end}");
+                // And not more than needed: one more row would not fit
+                assert!(bottom + this.row_px(59) > end, "{us} {zoom}: the row ends at {bottom}, the pane at {end}");
+            }
+        });
+    }
 }

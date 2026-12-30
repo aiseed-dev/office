@@ -167,8 +167,7 @@ impl Calc {
         let band_px = |band: Option<(u32, u32)>, size: &dyn Fn(u32) -> f32| -> f32 {
             band.map_or(0.0, |(f, s)| (s..s + f).map(size).sum())
         };
-        let chrome = if self.part.is_some() { self.head_h() + EST_ROW_H } else { 270.0 };
-        let avail_h = self.view_h_px - chrome - band_px(top, &|r| self.row_px(r));
+        let avail_h = self.rows_h() - band_px(top, &|r| self.row_px(r));
         // Before the window is drawn its size is not known: the old estimate stays
         let known = self.view_w_px > 0.0 && self.view_h_px > 0.0;
         // The grid pane as drawn (it is narrower than the window when a side panel is open)
