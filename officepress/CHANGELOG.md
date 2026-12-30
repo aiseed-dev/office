@@ -2,7 +2,7 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.ja.md)
 
-## Unreleased
+## 0.1.0a3
 
 * There is an installer for Windows (64-bit): `officepress-<version>-windows-x86_64-setup.exe` on the Releases page. It has its own Python and `git`, installs aiseed office when the PC does not have it or has an old one, and needs no administrator rights. It is not signed, so Windows shows a warning first.
 * The new screen 更新, under ダッシュボード, has the button 更新を確認. It asks GitHub whether there is a newer version, and shows the command of apt or Homebrew, or a button that opens the download page. OfficePress connects only when the button is pressed.

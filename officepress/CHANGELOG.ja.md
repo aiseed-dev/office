@@ -2,7 +2,7 @@
 
 元は英語版([CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.md))です。こちらは日本語訳です。
 
-## 未公開
+## 0.1.0a3
 
 * Windows(64 ビット)のインストーラーを作りました。Releases のページの `officepress-<版>-windows-x86_64-setup.exe` です。専用の Python と `git` が入っています。aiseed office が無い PC と、古い版の PC には、aiseed office も入れます。管理者の権限は要りません。署名が無いので、初めに Windows の警告が出ます。
 * 「ダッシュボード」の下に、画面「更新」を追加しました。「更新を確認」を押すと、新しい版があるかを GitHub で調べます。新しい版があるときは、apt か Homebrew のコマンドか、ダウンロードのページを開くボタンを出します。つなぐのは、ボタンを押したときだけです。

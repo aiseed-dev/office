@@ -7,7 +7,7 @@ Run `python -m officepress --help` for the commands, or `python -m officepress a
 for the site management app.
 """
 
-__version__ = "0.1.0a2"
+__version__ = "0.1.0a3"
 
 
 def __getattr__(name):
