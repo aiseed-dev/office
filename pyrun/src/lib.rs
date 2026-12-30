@@ -132,7 +132,7 @@ pub fn ensure_venv() -> Result<PathBuf, String> {
         let _ = std::fs::remove_dir_all(venv_dir());
     }
     let base = base_python();
-    let out = std::process::Command::new(&base)
+    let out = command(&base)
         .args(["-m", "venv", "--system-site-packages"])
         .arg(venv_dir())
         .output()
@@ -497,6 +497,19 @@ pub fn binder_command_caged(
     Some(c)
 }
 
+/// A command that opens no window of its own. On Windows the app has no console, so a console
+/// program such as Python would open a black window for each run.
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    c
+}
+
 /// Like [`binder_command_caged`], but a plain Python where no sandbox can be
 /// built (macOS, Windows, or a machine that forbids user namespaces): a macro
 /// the user pressed in his own binder still runs there.
@@ -508,7 +521,7 @@ pub fn binder_command(
     extra_rw: &[PathBuf],
 ) -> std::process::Command {
     binder_command_caged(py, dir, binder, write_binder, extra_rw).unwrap_or_else(|| {
-        let mut c = std::process::Command::new(py);
+        let mut c = command(py);
         if let Some(b) = binder {
             c.env("OFFICEWORK_BINDER", b);
         }

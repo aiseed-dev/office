@@ -159,11 +159,7 @@ impl Calc {
                 pane = pane.child(general(ui::t!("fmt_label"), SharedString::from(self.fmt_line())));
             }
             let meta = self.path.as_ref().and_then(|p| std::fs::metadata(p).ok());
-            let stamp = |t: Option<std::time::SystemTime>| -> Option<SharedString> {
-                let secs = t?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
-                let o = std::process::Command::new("date").arg("-d").arg(format!("@{secs}")).arg("+%Y/%m/%d %H:%M").output().ok()?;
-                o.status.success().then(|| SharedString::from(String::from_utf8_lossy(&o.stdout).trim().to_string()))
-            };
+            let stamp = |t: Option<std::time::SystemTime>| t.and_then(ui::file_time).map(SharedString::from);
             if let Some(t) = stamp(meta.as_ref().and_then(|m| m.modified().ok())) {
                 pane = pane.child(general(ui::t!("fm_modified"), t));
             }

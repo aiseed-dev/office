@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 description = "aiseed office — フォルダを開いて、文章も表も同じウィンドウで編集する"
 
+# The icon of the .exe (build.rs; nothing is done for the other systems)
+[build-dependencies]
+winresource = "0.1"
+
 [[bin]]
 name = "aiseed-office"
 path = "src/main.rs"

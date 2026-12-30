@@ -183,6 +183,7 @@ dependencies = [
  "ttf-parser 0.20.0",
  "typeset",
  "ui",
+ "winresource",
  "writer",
 ]
 
@@ -953,6 +954,7 @@ dependencies = [
  "polars",
  "quick-xml 0.36.2",
  "sha2 0.10.9",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

@@ -96,10 +96,10 @@ pub fn setting(key: &str) -> Option<String> {
 /// `en` に返すのと同じ `en-us` にします。
 pub const FALLBACK: &str = "en-us";
 
-/// OS の言語設定を札に直す。無い・読めないなら `None`。
+/// The language of the system as our tag, `None` when there is none that can be read.
 ///
-/// 見る順は `LC_ALL` → `LC_MESSAGES` → `LANG`(POSIX の決まりの順)。
-/// どれも無ければ、Mac では OS の言語の設定を見ます([`mac_language`])。
+/// The order is `LC_ALL`, `LC_MESSAGES`, `LANG` (POSIX). Without any of them the setting of the
+/// Mac ([`mac_language`]) or the display language of Windows ([`windows_language`]) is taken.
 pub fn os_language() -> Option<String> {
     let mut any_set = false;
     for k in ["LC_ALL", "LC_MESSAGES", "LANG"] {
@@ -112,10 +112,10 @@ pub fn os_language() -> Option<String> {
             return Some(t);
         }
     }
-    // The Mac setting is consulted only when no locale variable is set at
-    // all (an app opened from the Finder). `LANG=C` is a deliberate choice
-    // and stays English; the tests rely on that
-    if any_set { None } else { mac_language() }
+    // The setting of the system is consulted only when no locale variable is set at
+    // all (an app opened from the Finder or the Start menu). `LANG=C` is a deliberate
+    // choice and stays English; the tests rely on that
+    if any_set { None } else { mac_language().or_else(windows_language) }
 }
 
 /// **Mac の「言語と地域」の設定を読みます**(2026-09-10)。
@@ -148,6 +148,32 @@ fn mac_language() -> Option<String> {
     None
 }
 
+/// The display language of Windows: the first of the languages the user has set, for example
+/// `ja-JP`. Windows sets no `LANG`, so the screen was in English on a Japanese PC.
+#[cfg(windows)]
+fn windows_language() -> Option<String> {
+    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let (mut count, mut len) = (0u32, 0u32);
+    // SAFETY: a null buffer of length 0 asks for the length; the second call gets a buffer of it
+    unsafe {
+        if GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, std::ptr::null_mut(), &mut len) == 0 {
+            return None;
+        }
+        let mut names = vec![0u16; len as usize];
+        if GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, names.as_mut_ptr(), &mut len) == 0 {
+            return None;
+        }
+        // The names stand one behind the other, each closed by a 0
+        let first = names.split(|c| *c == 0).next()?;
+        to_tag(&String::from_utf16_lossy(first))
+    }
+}
+
+#[cfg(not(windows))]
+fn windows_language() -> Option<String> {
+    None
+}
+
 /// POSIX のロケールの字を札に直す。`ja_JP.UTF-8` → `ja`、`zh_TW` → `zh-tw`。
 ///
 /// **国まで見るのは、国で分けている札だけ**です(`pt`/`pt-br`、
@@ -175,6 +201,10 @@ pub fn to_tag(locale: &str) -> Option<String> {
         if lower.starts_with(region_tag) {
             return Some(if region_tag == "zh-hk" { "zh-tw".into() } else { region_tag.into() });
         }
+    }
+    // The Mac and Windows name the script too: `zh-Hant-TW`, `zh-Hant`
+    if lower.starts_with("zh-hant") || lower.starts_with("zh-mo") {
+        return Some("zh-tw".into());
     }
     let go = lower.split('-').next().unwrap_or(&lower);
     (!go.is_empty()).then(|| go.to_string())
@@ -219,6 +249,10 @@ mod tests {
             ("zh_HK.UTF-8", "zh-tw"),
             ("zh_CN.UTF-8", "zh"),
             ("de", "de"),
+            // The names of Windows and of the Mac
+            ("ja-JP", "ja"),
+            ("zh-Hant-TW", "zh-tw"),
+            ("zh-Hans-CN", "zh"),
         ] {
             assert_eq!(super::to_tag(from).as_deref(), Some(want), "{from}");
         }

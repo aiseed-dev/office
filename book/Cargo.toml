@@ -26,5 +26,9 @@ polars = { version = "0.55", optional = true, default-features = false, features
     "sign", "trigonometry", "mode", "fused", "regex",
 ] }
 
+# The display language of Windows (book::lang)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
+
 [features]
 default = ["polars"]

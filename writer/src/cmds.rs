@@ -1218,16 +1218,8 @@ impl Writer {
 /// 元号は令和・平成・昭和まで。それより前は西暦のまま出します
 /// (様式で使う範囲を超えるので、無理に足しません)。
 pub(crate) fn date_shape() -> Vec<(String, String)> {
-    let out = std::process::Command::new("date").arg("+%Y %m %d").output();
-    let Ok(o) = out else { return Vec::new() };
-    if !o.status.success() {
-        return Vec::new();
-    }
-    let t = String::from_utf8_lossy(&o.stdout);
-    let mut it = t.split_whitespace().filter_map(|x| x.parse::<i32>().ok());
-    let (Some(y), Some(m), Some(d)) = (it.next(), it.next(), it.next()) else {
-        return Vec::new();
-    };
+    let (y, m, d) = crate::formdate::today();
+    let (m, d) = (m as i32, d as i32);
     let sum = wareki(y, m, d);
     let mut v = vec![
         format!("{y}年{m}月{d}日"),

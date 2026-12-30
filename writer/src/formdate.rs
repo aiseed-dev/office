@@ -36,20 +36,10 @@ pub(crate) fn days_in_month(y: i32, m: u32) -> u32 {
     (days_from_civil(next.0, next.1, 1) - days_from_civil(y, m, 1)) as u32
 }
 
-/// Today in the local time zone (the `date` program; the UTC date when it is not there)
+/// Today in the time zone of this computer. No program is asked: Windows has no `date`
 pub(crate) fn today() -> (i32, u32, u32) {
-    let from_cmd = std::process::Command::new("date")
-        .arg("+%Y-%m-%d")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| parse_date(String::from_utf8_lossy(&o.stdout).trim()));
-    from_cmd.unwrap_or_else(|| {
-        let secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
-        civil_from_days(secs.div_euclid(86400))
-    })
+    let (secs, clock) = book::tz::local_now();
+    parse_date(&clock).unwrap_or_else(|| civil_from_days(secs.div_euclid(86400)))
 }
 
 /// The date in `2026-12-25` or `2026-12-25T00:00:00Z` (the value of `w:fullDate`)

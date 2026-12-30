@@ -8125,7 +8125,7 @@ manuscript-manual は両方にまたがるので、**Python から4つの形で�
 
 *原因:* 言語は環境変数(`LC_ALL` / `LC_MESSAGES` / `LANG`)→ 設定 → 落ち先 en の順でした。Finder や Dock から開いたアプリには `LANG` が付かないので、日本語の Mac でも英語で出ました。ターミナルから開くと `LANG` があるので、これも気づきませんでした。
 
-*直し:* `book/src/lang.rs` の `os_language` が、環境変数に無いとき Mac では `defaults read -g AppleLanguages` の先頭(`ja-JP` など)を見ます。Windows も同じ問題があり得ます(スタートメニューから開くと `LANG` は無い)。まだ手を付けていません。
+*直し:* `book/src/lang.rs` の `os_language` が、環境変数に無いとき Mac では `defaults read -g AppleLanguages` の先頭(`ja-JP` など)を見ます。Windows も同じ問題があり、2026-12-30 に直しました(次の節)。
 
 === ドラッグ先が分からない — `.dmg` に Applications の近道が無い
 
@@ -8136,6 +8136,20 @@ manuscript-manual は両方にまたがるので、**Python から4つの形で�
 * 割り当ての表を Mac で ⌘ にするか(`secondary-` にすると Linux / Windows は Ctrl のまま、Mac は ⌘)。手引きの表の生成(tools/keys_doc.py)に「secondary」の見せ方を足す必要があります。
 * Windows の言語の判定(環境変数が無いときに OS の設定を見る)。
 * Mac の画面の点検は、`cargo run --release -p officework --example glyph_check` で字が出ることを見てから、本体を `screencapture -x` で撮って目で見ます(ターミナルに画面収録の許可が要ります)。
+
+== Windows の alpha.24 を入れて分かった物(2026-12-30)
+
+`setup.exe` を Windows 11 の仮想マシンに入れて、スタートメニューから起動しました。次の 4 つを直しました。
+
+* *黒いコンソールのウィンドウが一緒に開く。* 実行ファイルがコンソールの形でした。配布版は `windows_subsystem = "windows"` で組みます。
+  アプリにコンソールが無いと、アプリが呼ぶ Python や sftp が 1 回ごとに黒いウィンドウを開きます。外のコンソールのプログラムは `pyrun::command` で呼びます。
+* *日本語の Windows で画面が英語になる。* Windows には `LANG` がありません。`book::lang::os_language` は、環境変数が 1 つも無いとき、Windows の表示言語の先頭を見ます。
+* *アイコンが Windows の既定の絵になる。* `officework/` に `build.rs` がありませんでした。文書とシートの単体のアプリにだけありました。
+* *ウィンドウのボタンが二重に出る。* OS がタイトルバーを描くとき(`Decorations::Server`)は、タブの行の丸いボタンを出しません。Mac と、デスクトップが枠を付ける Linux でも同じです。
+
+調べている途中で、外の `date` を呼ぶ所が 5 つ見つかりました。Windows に `date` は無いので、バージョン履歴の時刻が UTC になり、日付の一覧が空になり、ファイルのページに更新日時が出ませんでした。`date -d` は Mac にもありません。どれも `book::tz` で計算します。
+
+`release.yml` は、実行ファイルの形と名前を確かめます。公開の前に `setup.exe` を試すときは、手で動かして `windows_only` を選びます。Releases には何も置きません。
 
 == 言葉づかいの検査を「使う言葉」の側にした(2026-09-18 発注者)
 

@@ -30,6 +30,13 @@ on:
         description: "macOS だけ組む(署名を試すとき)"
         type: boolean
         default: false
+      windows_only:
+        # To try the setup.exe on a PC before a release. Nothing is put on Releases (a run by hand
+        # would write over the files of the version in Cargo.toml); the setup.exe is under
+        # Artifacts on the page of the run
+        description: "Build for Windows only (to try the setup.exe)"
+        type: boolean
+        default: false
 
 # Only the job that puts the files on Releases may write (its own block below)
 permissions:
@@ -38,7 +45,7 @@ permissions:
 jobs:
   linux:
     name: Linux(tar.gz と .deb)
-    if: ${{ !inputs.mac_only }}
+    if: ${{ !inputs.mac_only && !inputs.windows_only }}
     # Pinned, not ubuntu-latest: the binary needs the glibc of the runner it
     # was built on. app-v0.1.0-alpha.8 was built on a newer ubuntu-latest,
     # needed GLIBC_2.43 and did not start on Debian 13 (glibc 2.41).
@@ -111,6 +118,7 @@ jobs:
 
   macos:
     name: macOS(.dmg)
+    if: ${{ !inputs.windows_only }}
     runs-on: macos-latest
     # Fat LTO with one codegen unit took over 100 minutes here once polars came
     # in (alpha.15, 2026-12-18; alpha.14 took 22). The macOS runner has the least
@@ -236,6 +244,15 @@ jobs:
             $mb = [math]::Round((Get-Item "$app\$f").Length / 1MB, 1)
             Write-Host "  入った: $f ($mb MB)"
           }
+          # The .exe must be a window program (2), not a console program (3, a black window opens
+          # beside the app), and must hold the icon and the name (officework/build.rs)
+          $bytes = [IO.File]::ReadAllBytes("$app\aiseed-office.exe")
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          $subsystem = [BitConverter]::ToUInt16($bytes, $pe + 0x5c)
+          $name = (Get-Item "$app\aiseed-office.exe").VersionInfo.FileDescription
+          Write-Host "  subsystem $subsystem, name '$name'"
+          if ($subsystem -ne 2) { throw "aiseed-office.exe is a console program" }
+          if ($name -ne "aiseed office") { Write-Host "::warning::the icon and the name are not in the .exe" }
           $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\aiseed office"
           if (-not (Test-Path "$menu\aiseed office.lnk")) {
             throw "スタートメニューに出ていません"
@@ -273,7 +290,7 @@ jobs:
   # not stop the release: the app works without the dictionary.
   yomi:
     name: reading dictionary
-    if: ${{ !inputs.mac_only }}
+    if: ${{ !inputs.mac_only && !inputs.windows_only }}
     uses: ./.github/workflows/yomi.yml
 
   release:
@@ -281,7 +298,7 @@ jobs:
     # Only Linux has to succeed; Windows and the reading dictionary may fail. macOS is not
     # waited for: on 2026-12-24 GitHub had no macOS runner to give for hours, and that held back
     # the other systems and apt as well. The .dmg is added by the job "release-mac".
-    if: ${{ !inputs.mac_only && !cancelled() && needs.linux.result == 'success' }}
+    if: ${{ !inputs.mac_only && !inputs.windows_only && !cancelled() && needs.linux.result == 'success' }}
     needs: [linux, windows, yomi]
     outputs:
       tag: ${{ steps.meta.outputs.tag }}

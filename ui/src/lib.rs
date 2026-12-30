@@ -819,6 +819,14 @@ pub fn now_stamp() -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 3600, (rem % 3600) / 60)
 }
 
+/// The time of a file as the File page shows it: `2026/12/30 16:36` in the zone of this
+/// computer. No program is asked: `date -d` is there on Linux only.
+pub fn file_time(t: std::time::SystemTime) -> Option<String> {
+    let secs = t.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+    let clock = book::tz::local_at(secs, &book::tz::machine_zone());
+    Some(clock.get(..16)?.replace('-', "/").replace('T', " "))
+}
+
 /// The time now in UTC as ISO 8601 to the second with the zone letter, the form of `dT` in
 /// a threaded comment (the zone is Z there, not the local time).
 pub fn now_utc_iso() -> String {

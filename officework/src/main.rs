@@ -9,6 +9,9 @@
 //! そのまま受け持ちます。ここがするのは、どちらを見せるかを選ぶことだけです。
 //! 48,566 行を1つの型にまとめても得る物がありません(DESIGN)。
 
+// The released app opens no black console window on Windows (a debug build keeps its console)
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use gpui::{
     div, prelude::*, px, size, App, Bounds, Context, Entity, Focusable, Window, WindowBounds,
     WindowOptions,
@@ -1766,6 +1769,7 @@ impl Render for Office {
             face::profile::app_name(),
             &chrome,
             times,
+            ui::winbar::draws_controls(window),
             maximized,
             cx,
             |this: &mut Office, cx| this.go_home(cx),

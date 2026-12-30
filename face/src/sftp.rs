@@ -10,7 +10,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// For tests only: a config file given to `sftp` as `-F <file>`, so that a test server can be
@@ -365,7 +365,7 @@ pub fn run(addr: &Addr, batch: &str, limit: Duration) -> Result<Run, SftpErr> {
         return Err(SftpErr::Failed("a name with a line break cannot be used".into()));
     }
     let prog = find_sftp().ok_or(SftpErr::NoSftp)?;
-    let mut cmd = Command::new(prog);
+    let mut cmd = pyrun::command(prog); // no console window on Windows
     cmd.arg("-b").arg("-").arg("-o").arg("BatchMode=yes");
     cmd.arg("-o").arg(format!("ConnectTimeout={CONNECT_SECS}"));
     cmd.arg("-o").arg("ServerAliveInterval=5").arg("-o").arg("ServerAliveCountMax=3");
@@ -377,11 +377,6 @@ pub fn run(addr: &Addr, batch: &str, limit: Duration) -> Result<Run, SftpErr> {
     }
     cmd.arg("--").arg(addr.target());
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // no console window
-    }
     let mut child = cmd.spawn().map_err(|_| SftpErr::NoSftp)?;
     let mut stdin = child.stdin.take().ok_or(SftpErr::NoSftp)?;
     let text = batch.to_string();

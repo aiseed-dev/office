@@ -24,32 +24,14 @@ use std::path::{Path, PathBuf};
 /// 残す世代の数。
 const GEN: usize = 9;
 
-/// 地方時のずれ(秒)。**1つのプロセスで1回だけ**調べます。
-///
-/// `std::time` は時間帯を知りません。`/etc/localtime` を読む気は無いので、
-/// `TZ_OFFSET_SECS` があればそれを、無ければ `date +%z` を1回だけ聞き、
-/// それも駄目なら UTC のまま出します(`ui::now_stamp` と同じ決め)。
-/// **1回だけ**なので、保存のたびにプロセスを起こすことにはなりません。
-fn local_time_offset() -> i64 {
-    static SHIFT: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
-    *SHIFT.get_or_init(|| {
-        if let Some(v) = std::env::var("TZ_OFFSET_SECS").ok().and_then(|v| v.parse::<i64>().ok()) {
-            return v;
-        }
-        std::process::Command::new("date")
-            .arg("+%z")
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .and_then(|o| {
-                let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                let sign = if s.starts_with('-') { -1 } else { 1 };
-                let h: i64 = s.get(1..3)?.parse().ok()?;
-                let mi: i64 = s.get(3..5)?.parse().ok()?;
-                Some(sign * (h * 3600 + mi * 60))
-            })
-            .unwrap_or(0)
-    })
+/// Seconds between UTC and the clock of this computer at the moment `at`. `TZ_OFFSET_SECS`
+/// wins (the tests set it). No program is asked: Windows has no `date`, and the names of the
+/// versions were in UTC there.
+fn local_time_offset(at: i64) -> i64 {
+    std::env::var("TZ_OFFSET_SECS")
+        .ok()
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or_else(|| book::tz::offset_secs("", at))
 }
 
 /// 1970 からの秒 → `YYYYMMDD-HHMMSS`(控えのファイル名)。
@@ -57,7 +39,7 @@ fn local_time_offset() -> i64 {
 /// 暦の算法は `typeset::calc::civil_from_days` の1本を使います —
 /// **暦を2箇所に持たない**。
 pub fn stamp(epoch_secs: i64) -> String {
-    let secs = epoch_secs + local_time_offset();
+    let secs = epoch_secs + local_time_offset(epoch_secs);
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let (y, m, d) = book::calc::civil_from_days(days);
     format!("{y:04}{m:02}{d:02}-{:02}{:02}{:02}", rem / 3600, (rem % 3600) / 60, rem % 60)

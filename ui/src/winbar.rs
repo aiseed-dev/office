@@ -12,7 +12,8 @@
 //!
 //! ```text
 //! // aiseed-office, at the top of the window (always, also with one document)
-//! ui::winbar::tab_bar(&tabs, shown, home_shown, "aiseed office", &chrome, scale, cx,
+//! ui::winbar::tab_bar(&tabs, shown, home_shown, "aiseed office", &chrome, scale,
+//!     ui::winbar::draws_controls(window), window.is_maximized(), cx,
 //!     |v, cx| v.go_home(cx),               // the home page's item
 //!     |v, i, cx| v.pick(i, cx),            // a tab
 //!     |v, i, cx| v.close(i, cx),           // its close button
@@ -40,6 +41,12 @@ pub fn set_shell_has_controls(on: bool) {
 /// Whether the shell's tab bar carries the window buttons (see [`set_shell_has_controls`]).
 pub fn shell_has_controls() -> bool {
     SHELL_CONTROLS.load(Ordering::Relaxed)
+}
+
+/// Whether the app has to draw the window buttons. The system draws them in its own title bar on
+/// Windows and on the Mac, and on Linux where the desktop frames the windows.
+pub fn draws_controls(window: &Window) -> bool {
+    matches!(window.window_decorations(), gpui::Decorations::Client { .. })
 }
 
 /// What the tab bar needs to know about one open document.
@@ -103,7 +110,8 @@ pub fn window_controls<V: 'static>(
 }
 
 /// The tab bar. `home_shown` marks the home tab as the shown one (the start page is open);
-/// otherwise the tab `shown` is. `app_name` is the home tab's label.
+/// otherwise the tab `shown` is. `app_name` is the home tab's label. `controls` is whether the
+/// window buttons stand at the right end ([`draws_controls`]).
 #[allow(clippy::too_many_arguments)]
 pub fn tab_bar<V: 'static>(
     tabs: &[Tab],
@@ -112,6 +120,7 @@ pub fn tab_bar<V: 'static>(
     app_name: &str,
     c: &Chrome,
     scale: f32,
+    controls: bool,
     maximized: bool,
     cx: &mut Context<V>,
     on_home: impl Fn(&mut V, &mut Context<V>) + 'static,
@@ -219,7 +228,11 @@ pub fn tab_bar<V: 'static>(
                 })),
         ));
     }
-    row.child(div().flex_1()).child(window_controls(&c, s, maximized, cx, on_close_window))
+    row = row.child(div().flex_1());
+    if controls {
+        row = row.child(window_controls(&c, s, maximized, cx, on_close_window));
+    }
+    row
 }
 
 type OnQuick<V> = Rc<dyn Fn(&mut V, &str, &mut Context<V>)>;

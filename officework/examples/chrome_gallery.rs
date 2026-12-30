@@ -33,7 +33,7 @@ impl Render for Gallery {
             ui::winbar::Tab { title: "doc.docx".into(), kind: ui::glyph::TabIcon::Doc, draft: false },
             ui::winbar::Tab { title: "ledger.xlsx".into(), kind: ui::glyph::TabIcon::Sheet, draft: true },
         ];
-        let bar = ui::winbar::tab_bar(&tabs, self.shown, self.home, "aiseed office", &c, s, false, cx,
+        let bar = ui::winbar::tab_bar(&tabs, self.shown, self.home, "aiseed office", &c, s, true, false, cx,
             |v: &mut Gallery, _| v.home = true,
             |v, i, _| { v.shown = i; v.home = false },
             |_, _, _| {},

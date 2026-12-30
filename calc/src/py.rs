@@ -837,7 +837,7 @@ impl Calc {
             let py_path = dir.join("chart.py");
             std::fs::write(&json_path, json).map_err(|e| e.to_string())?;
             std::fs::write(&py_path, CHART_PY).map_err(|e| e.to_string())?;
-            let o = std::process::Command::new(find_python())
+            let o = pyrun::command(find_python())
                 .arg(&py_path)
                 .arg(&json_path)
                 .output()
@@ -1324,7 +1324,7 @@ impl Calc {
                         .to_string()
                     });
                 }
-                None => std::process::Command::new(&py),
+                None => pyrun::command(&py),
             };
             // 時間制限つき(60秒)— サンドボックスの中の無限ループで手が塞がらない
             let (ok, out, err) = run_with_timeout(cmd.arg(&py_path), 60)?;
@@ -1864,7 +1864,7 @@ impl Calc {
             if std::fs::write(&py_path, CSV_PY).is_err() {
                 return Err(ui::t!("cant_write_temporary_file").to_string());
             }
-            let o = std::process::Command::new(find_python())
+            let o = pyrun::command(find_python())
                 .arg(&py_path)
                 .arg(&path)
                 .arg(&enc)
@@ -2099,7 +2099,7 @@ impl Calc {
             let pp = dir.join("jo_forecast.py");
             std::fs::write(&jp, json).map_err(|e| e.to_string())?;
             std::fs::write(&pp, pyrun::FORECAST_PY).map_err(|e| e.to_string())?;
-            let o = std::process::Command::new(find_python())
+            let o = pyrun::command(find_python())
                 .arg(&pp)
                 .arg(&jp)
                 .output()
@@ -2147,7 +2147,7 @@ impl Calc {
             if std::fs::write(&py_path, pyrun::PDF_TABLE_PY).is_err() {
                 return Err(ui::t!("cant_write_temporary_file").to_string());
             }
-            let o = std::process::Command::new(find_python())
+            let o = pyrun::command(find_python())
                 .arg(&py_path)
                 .arg(&path)
                 .output();
